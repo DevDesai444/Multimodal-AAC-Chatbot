@@ -1,227 +1,181 @@
 # Architecture
-_Last updated: 2026-04-30_
+<!-- last_mapped_commit: 2026-04-30 -->
+
+**Analysis Date:** 2026-04-30
 
 ## System Overview
 
-```text
-┌─────────────────────────────────────────────────────────────────────┐
-│                        Browser / Gradio UI                          │
-│   gr.HTML (pure HTML+JS shell) + hidden gr.Textbox bridge pairs     │
-│   Multimodal AAC Implementation/app.py  (entry point, port 7860)    │
-└──────┬──────────────────────────┬──────────────────────────┬────────┘
-       │ JSON over textbox bridge │                          │
-       ▼                          ▼                          ▼
-┌─────────────────┐   ┌──────────────────────┐   ┌──────────────────┐
-│ Gesture Input   │   │  Generation Pipeline │   │ Ingestion/Index  │
-│ pipeline/       │   │  pipeline/           │   │ pipeline/        │
-│ gesture_        │   │  generator.py        │   │ ingestion.py     │
-│ detector.py     │   │  (orchestrator)      │   │ retriever.py     │
-│ (bg thread,     │   └──┬────────┬──────────┘   └──────────────────┘
-│  webcam,        │      │        │
-│  MediaPipe)     │      ▼        ▼
-└─────────────────┘  ┌──────┐  ┌──────────────────────────────────┐
-                     │Intent│  │     Retrieval Stack               │
-                     │Router│  │  retriever.py                    │
-                     │      │  │  ┌────────────┐ ┌─────────────┐  │
-                     └──┬───┘  │  │ Bi-encoder │ │Cross-encoder│  │
-                        │      │  │MiniLM-L6-v2│ │ms-marco-L6  │  │
-                        │      │  └────────────┘ └─────────────┘  │
-                        │      │  ChromaDB (./chroma_db)           │
-                        │      │  1 collection per persona×bucket  │
-                        │      └──────────────────────────────────┘
-                        │
-                        ▼
-                   ┌──────────────────────────────────────────────┐
-                   │  Groq LLM  (llama-3.1-8b-instant)           │
-                   │  RAG prompt: system + evidence + history     │
-                   └──────────────────────────────────────────────┘
-                        │
-                        ▼
-               ┌─────────────────────┐   ┌─────────────────────┐
-               │  NLI Faithfulness   │   │  Evidence Summarizer │
-               │  nli_scorer.py      │   │  summarizer.py       │
-               │  (nli-deberta-v3)   │   │  (Anthropic API)     │
-               └─────────────────────┘   └─────────────────────┘
-                        │
-                        ▼
-               ┌─────────────────────┐
-               │  Session State      │
-               │  session_state.py   │
-               │  (per-tab bucket    │
-               │   priors + history) │
-               └─────────────────────┘
+```
+┌──────────────────────────────────────────────────────────────────┐
+│                     Browser / Gradio UI                          │
+│   HTML+JS shell inside gr.HTML  ·  Hidden gr.Textbox message bus │
+│   `Multimodal AAC Implementation/app.py` (UI render + bridges)   │
+└──────────┬───────────────────────────────────┬───────────────────┘
+           │ JSON over Gradio bridge            │ JSON over Gradio bridge
+           ▼                                    ▼
+┌──────────────────────────────┐   ┌──────────────────────────────┐
+│    generate_response()       │   │  upload_handler()            │
+│    accept_reject_handler()   │   │  add_persona_handler()       │
+│    persona_switch_handler()  │   │  cam_switch_handler()        │
+│    startup_status_handler()  │   │  summarize_batch()           │
+│  `app.py` (bridge handlers)  │   │  `app.py` (bridge handlers)  │
+└──────────┬───────────────────┘   └──────────┬───────────────────┘
+           │                                   │
+           ▼                                   ▼
+┌──────────────────────────────────────────────────────────────────┐
+│                       pipeline/ package                          │
+│                                                                  │
+│  intent_router.py  →  retriever.py  →  generator.py             │
+│  gesture_detector.py               →  nli_scorer.py             │
+│  ingestion.py                      →  summarizer.py             │
+│  session_state.py                                                │
+└──────────┬──────────────────────────────┬────────────────────────┘
+           │                              │
+           ▼                              ▼
+┌─────────────────────┐       ┌──────────────────────────────────┐
+│   ChromaDB          │       │   External LLM APIs              │
+│   `chroma_db/`      │       │   Groq (llama-3.1-8b-instant)    │
+│   PersistentClient  │       │   Anthropic (claude-sonnet-4-6)  │
+│   5 buckets/persona │       └──────────────────────────────────┘
+└─────────────────────┘
+           ▲
+           │
+┌─────────────────────┐
+│  personas/ JSONs    │
+│  `personas/*.json`  │
+│  (memory corpus +   │
+│   cue calibration)  │
+└─────────────────────┘
 ```
 
 ## Component Responsibilities
 
 | Component | Responsibility | File |
 |-----------|----------------|------|
-| App entry point | Gradio app, JS↔Python bridge wiring, startup indexing | `Multimodal AAC Implementation/app.py` |
-| Generator | 8-step orchestration: persona load → cue → intent → retrieve → prompt → LLM → NLI → session update | `Multimodal AAC Implementation/pipeline/generator.py` |
-| Intent Router | 2-stage classifier: keyword pre-filter then Groq LLM → PERSONAL/CONTEXTUAL/OPEN_DOMAIN | `Multimodal AAC Implementation/pipeline/intent_router.py` |
-| Retriever | Dense bi-encoder + ChromaDB + cross-encoder reranking + TF-IDF baseline | `Multimodal AAC Implementation/pipeline/retriever.py` |
-| Ingestion | Extract text (PDF/TXT/DOCX/JSON/CSV) → chunk (300 tok, 50 overlap) → bucket classify → profile extract → save persona JSON | `Multimodal AAC Implementation/pipeline/ingestion.py` |
-| Gesture Detector | Background thread: webcam + MediaPipe Hands + FaceMesh → thumbs_up/down/smile/head_nod_neg/neutral | `Multimodal AAC Implementation/pipeline/gesture_detector.py` |
-| NLI Scorer | Sentence-level faithfulness scoring using DeBERTa NLI cross-encoder | `Multimodal AAC Implementation/pipeline/nli_scorer.py` |
-| Summarizer | Calls Anthropic API (claude-sonnet-4-6) to summarize evidence for UI display only | `Multimodal AAC Implementation/pipeline/summarizer.py` |
-| Session State | Per-tab mutable state: 5-bucket prior weights + rolling 8-turn history | `Multimodal AAC Implementation/pipeline/session_state.py` |
-| Evaluation suite | 5 metrics: intent accuracy, P@3, bucket hit rate, faithfulness, P95 latency; ablation table | `Multimodal AAC Implementation/eval/evaluate.py` |
+| app.py (UI layer) | Gradio entry point, HTML/JS UI shell, JS↔Python bridge handlers, server-global singletons | `Multimodal AAC Implementation/app.py` |
+| intent_router | Two-stage query classification: keyword pre-filter then Groq LLM → PERSONAL / CONTEXTUAL / OPEN_DOMAIN | `Multimodal AAC Implementation/pipeline/intent_router.py` |
+| retriever | Dense bi-encoder embedding, ChromaDB lookup per bucket, cross-encoder reranking, session-prior weighting | `Multimodal AAC Implementation/pipeline/retriever.py` |
+| generator | Full 8-step orchestration: load persona → resolve cue → classify intent → route retrieval → compose prompt → Groq generate → NLI score → update session | `Multimodal AAC Implementation/pipeline/generator.py` |
+| nli_scorer | NLI-based faithfulness scoring of generated responses against retrieved evidence using DeBERTa cross-encoder | `Multimodal AAC Implementation/pipeline/nli_scorer.py` |
+| ingestion | Multi-format document parsing (PDF/TXT/DOCX/JSON/CSV) → 300-token chunks → Groq bucket classification → Groq profile extraction → persona JSON | `Multimodal AAC Implementation/pipeline/ingestion.py` |
+| gesture_detector | MediaPipe Hands + FaceMesh in background thread; exposes thread-safe `get_current_cue()` returning gesture name | `Multimodal AAC Implementation/pipeline/gesture_detector.py` |
+| session_state | Per-tab mutable state: bucket prior weights (biased by accept/reject), rolling 8-turn conversation history, active persona key | `Multimodal AAC Implementation/pipeline/session_state.py` |
+| summarizer | Calls Anthropic claude-sonnet-4-6 to condense evidence text for UI display cards; falls back to word truncation | `Multimodal AAC Implementation/pipeline/summarizer.py` |
+| evaluate.py | Offline evaluation suite: intent accuracy, retrieval P@3, bucket hit rate, faithfulness, P95 latency, ablation table | `Multimodal AAC Implementation/eval/evaluate.py` |
+| Milestone2 notebook | Baseline TF-IDF retrieval experiment and data preparation | `Milestone2/AAC_Milestone2_Baseline.ipynb` |
 
 ## Pattern Overview
 
-**Overall:** RAG (Retrieval-Augmented Generation) pipeline with multimodal gesture input, per-session adaptive Bayesian-style priors, and post-hoc faithfulness verification.
+**Overall:** Retrieval-Augmented Generation (RAG) pipeline with multimodal input (gesture + text), persona-grounded response generation, and adaptive session priors.
 
 **Key Characteristics:**
-- Persona-scoped memory: every persona's chunks stored in 5 separate ChromaDB collections (one per semantic bucket)
-- Three-way intent routing determines whether to retrieve from memory, use conversation history, or go directly to LLM
-- Session priors bias retrieval scores: user accept/reject feedback adjusts bucket weights ∈ [0.5, 2.0]
-- Gesture cue from webcam constrains LLM system prompt (e.g. "thumbs_up" → "affirmative - positive tone")
-- UI is a single-page HTML/JS application rendered inside `gr.HTML`; all Python calls go through hidden `gr.Textbox` pairs as a JSON message bus
+- Intent routing gates whether ChromaDB retrieval, conversation history, or direct LLM generation is used for each query
+- One ChromaDB collection per `{persona_key}_{bucket}` (5 buckets × N personas); bi-encoder embeds at index time, cross-encoder reranks at query time
+- All heavy ML models (`SentenceTransformer`, `CrossEncoder`, `Groq` client) loaded once via `functools.lru_cache(maxsize=1)` — never reloaded
+- The Gradio UI communicates with Python exclusively through hidden `gr.Textbox` bridge pairs; the visible UI is a pure HTML/JS shell rendered inside `gr.HTML`
+- `SessionState` is one instance per Gradio browser tab via `gr.State`; gesture detector and ChromaDB client are server-global singletons
 
 ## Layers
 
-**UI Layer:**
-- Purpose: Single-page chat interface with persona tabs, camera feed, evidence panel, bucket prior bars
-- Location: inline in `Multimodal AAC Implementation/app.py` (`_HTML_TEMPLATE`, `_GRADIO_CSS`)
-- Contains: HTML, CSS, vanilla JS (IIFE pattern, no framework)
-- Depends on: Gradio bridge textboxes
-- Used by: end users via browser
+### UI / Entry Layer
+- **Purpose:** Render the Gradio app, serve the HTML/JS frontend, register all JS↔Python bridge functions
+- **Location:** `Multimodal AAC Implementation/app.py`
+- **Contains:** Bridge handler functions, persona loading, server-global singleton initialization, startup background thread, Gradio `gr.Blocks` layout
+- **Depends on:** All `pipeline/` modules
 
-**Bridge Layer:**
-- Purpose: JS → Python communication via hidden `gr.Textbox` change events
-- Location: `Multimodal AAC Implementation/app.py` (bridge handler functions + Gradio wiring)
-- Bridges: `gen-input/output`, `sum-input/output`, `ar-input/output`, `ps-input/output`, `up-input/output`, `ap-input/output`, `cs-input/output`, `ss-input/output`
-- Pattern: JS writes JSON to input textbox → Gradio fires `.change()` → Python handler returns JSON to output textbox → JS polls output
+### Pipeline Package
+- **Purpose:** All NLP and ML logic — intent classification, retrieval, generation, scoring, ingestion, gesture detection
+- **Location:** `Multimodal AAC Implementation/pipeline/`
+- **Contains:** `intent_router.py`, `retriever.py`, `generator.py`, `nli_scorer.py`, `ingestion.py`, `gesture_detector.py`, `session_state.py`, `summarizer.py`
+- **Depends on:** ChromaDB, Groq API, Anthropic API, sentence-transformers, mediapipe, opencv
 
-**Pipeline Layer:**
-- Purpose: All NLP/ML logic
-- Location: `Multimodal AAC Implementation/pipeline/`
-- Contains: 7 modules (generator, intent_router, retriever, ingestion, gesture_detector, nli_scorer, summarizer, session_state)
-- Depends on: Groq API, Anthropic API, ChromaDB, sentence-transformers, MediaPipe, OpenCV
+### Data / Persona Layer
+- **Purpose:** Persistent persona profiles and memory corpora
+- **Location:** `Multimodal AAC Implementation/personas/*.json`
+- **Contains:** Name, age, condition, communication_style, cue_calibration mapping, memory_corpus chunks (bucketed), evaluation_queries
 
-**Data Layer:**
-- Purpose: Persona profiles and vector store
-- Location: `Multimodal AAC Implementation/personas/` (JSON), `Multimodal AAC Implementation/chroma_db/` (persisted ChromaDB)
-- Persona JSON schema: `name`, `age`, `condition`, `communication_style`, `cue_calibration`, `memory_corpus` (list of bucketed chunks), `evaluation_queries`
+### Vector Store
+- **Purpose:** Persisted dense embeddings for all persona memory chunks
+- **Location:** `Multimodal AAC Implementation/chroma_db/`
+- **Contains:** One ChromaDB collection per `{persona_key}_{bucket}` (cosine similarity, HNSW index)
+
+### Evaluation Layer
+- **Purpose:** Offline benchmark suite for pipeline components
+- **Location:** `Multimodal AAC Implementation/eval/evaluate.py`
+- **Contains:** Intent accuracy, retrieval P@3, bucket hit rate, faithfulness, P95 latency; ablation table
 
 ## Data Flow
 
 ### Primary Request Path (PERSONAL intent)
 
-1. User types in chat input → JS `sendMessage()` calls `callGenerate()` (`app.py` line ~942)
-2. JS serializes `{query, persona_name, active_cue, _ts}` → writes to `#gen-input` textbox
-3. Gradio fires `generate_response()` bridge handler in `app.py` (line 128)
-4. `app.py` calls `_pipeline_generate()` → `pipeline/generator.py:generate_response()`
-5. Generator loads persona JSON from `personas/{key}.json`
-6. Generator reads gesture cue from `GestureDetector.get_current_cue()` (thread-safe)
-7. `intent_router.classify_intent()`: keyword pre-filter, then Groq LLM call → PERSONAL/CONTEXTUAL/OPEN_DOMAIN
-8. If PERSONAL: `retriever.retrieve()` — encode query with bi-encoder → query ChromaDB (5 bucket collections, parallel) → apply session priors → cross-encoder rerank → top-3 docs
-9. `generator._build_prompts()` assembles system prompt (persona + cue constraint) + user prompt (evidence + history + query)
-10. Groq `llama-3.1-8b-instant` called with `temperature=0.4`, `max_tokens=120`
-11. `nli_scorer.score_faithfulness()` scores each response sentence against evidence docs
-12. `session_state.add_turn()` records partner query and AAC response
-13. Result dict returned → `app.py` serializes to JSON → written to `#gen-output` textbox
-14. JS polls `#gen-output`, parses result, renders bubble + evidence cards + pipeline log
+1. User types query → JS encodes JSON payload → writes to hidden `#gen-input` textbox
+2. Gradio detects change → calls `generate_response(payload_json, session)` bridge (`app.py`)
+3. Bridge calls `pipeline/generator.py:generate_response()`
+4. `generator.py` loads `personas/{key}.json` → resolves cue constraint from `cue_calibration`
+5. Calls `intent_router.classify_intent(query, condition)`:
+   - Stage 1: keyword pre-filter for CONTEXTUAL phrases
+   - Stage 2: Groq `llama-3.1-8b-instant` zero-shot JSON classification
+6. (PERSONAL path) Calls `retriever.retrieve(query, persona_name, session_priors)`:
+   - Bi-encoder embeds query → parallel ChromaDB queries across 5 bucket collections
+   - Session prior weights multiply into scores
+   - Cross-encoder reranks top candidates → returns top-k with `cross_encoder_score`
+7. Builds system + user prompt with evidence block and conversation history → Groq generates 1-3 sentence response
+8. `nli_scorer.score_faithfulness(response, evidence_texts)` → DeBERTa entailment score
+9. `session_state.add_turn()` × 2 (partner + user turns)
+10. Result JSON → `#gen-output` textbox → JS renders response bubble
 
-### Document Upload / Persona Creation Path
+### Document Ingestion Path
 
-1. JS reads file as base64, calls `callBridge('up-input', 'up-output', payload)`
-2. `app.py:upload_handler()` decodes files to temp dir
-3. `pipeline/ingestion.py:ingest_documents()`: extract text → chunk (300 tok / 50 overlap) → Groq batch classify into 5 buckets → Groq profile extraction → save `personas/{name}.json`
-4. `retriever.clear_and_reindex_persona()` rebuilds all 5 ChromaDB collections for the persona
-5. New persona key returned to JS; persona tab added dynamically
+1. User uploads file → JS base64-encodes → JSON payload to `#up-input` bridge
+2. `upload_handler()` decodes to temp files → calls `ingestion.ingest_documents()`
+3. `ingestion.py`: extracts text → tiktoken chunking (300 tokens, 50 overlap) → Groq batch classifies into 5 buckets → Groq extracts persona profile → writes `personas/{key}.json`
+4. `app.py` calls `retriever.clear_and_reindex_persona(key)` → deletes old ChromaDB collections → re-embeds all chunks
 
-### Gesture Detection (Continuous)
+### Gesture Cue Path
 
-1. `GestureDetector.start()` spawns daemon thread on app startup
-2. OpenCV captures webcam frames → MediaPipe Hands + FaceMesh processes each frame
-3. Gesture priority resolution: thumbs_up > thumbs_down > head_nod_neg > smile > neutral
-4. 1.5-second hold debounce prevents flickering; `_current_cue` written under threading lock
-5. `GestureDetector.get_current_cue()` called synchronously in generator per request
+1. `GestureDetector` runs MediaPipe Hands + FaceMesh in a background daemon thread
+2. Detected gesture name stored in thread-safe deque
+3. On each generation call, `app.py` calls `_gesture_detector.get_current_cue()` → passes `cue_event` to pipeline
+4. `generator.py:_resolve_cue()` maps `cue_event` → constraint string via `persona["cue_calibration"]` → appended to system prompt
 
-### Accept/Reject Feedback Loop
+### State Management
 
-1. User clicks accept/reject button on AAC bubble
-2. JS `callAcceptReject('accept'/'reject', bucket)` → `app.py:accept_reject_handler()`
-3. `session_state.accept_response(bucket)` or `reject_response(bucket)`: adjusts bucket prior ±0.10/0.05, soft-boosts adjacents ±0.02
-4. Updated priors returned to JS → bucket prior bars re-rendered
-
-**State Management:**
-- One `SessionState` per Gradio browser tab (via `gr.State`)
-- `GestureDetector` is a server-global singleton (one per process, shared across tabs)
-- ChromaDB client is module-level singleton in `retriever.py`
-- Models (bi-encoder, cross-encoder, NLI) loaded once at `retriever.py` / `nli_scorer.py` import time
+`SessionState` (one per Gradio tab via `gr.State`) holds:
+- `bucket_priors` — float weights updated by accept/reject (accept: +0.10, adjacent: +0.02; reject: -0.05; clamped [0.5, 2.0])
+- `conversation_history` — rolling 8-turn list
+- `active_persona` — string key
 
 ## Key Abstractions
 
-**Persona JSON:**
-- Purpose: Self-contained unit of AAC user identity + memory corpus
-- Examples: `Multimodal AAC Implementation/personas/alex_carter.json`, `personas/maria_santos.json`, `personas/jamie_park.json`
-- Schema: `memory_corpus` (bucketed chunks), `cue_calibration` (gesture → constraint string), `evaluation_queries`
+**Persona JSON** — Unified data structure: profile metadata, `memory_corpus` (chunked, bucketed), `cue_calibration` map, `evaluation_queries`. Both legacy (`sample_evidence` flat list) and new (`memory_corpus`) formats supported via adapter logic in `retriever._get_chunks()`.
 
-**Semantic Buckets:**
-- Purpose: Partition persona memory into 5 topic domains to guide retrieval
-- Values: `family`, `medical`, `daily_routine`, `preferences`, `social`
-- Used in: ChromaDB collection naming (`{persona_key}_{bucket}`), session priors dict, ingestion classification
+**Bucket System** — 5 semantic categories: `family`, `medical`, `daily_routine`, `preferences`, `social`. Collection names follow `{persona_key}_{bucket}` pattern throughout.
 
-**Session Priors:**
-- Purpose: Soft Bayesian weights per bucket ∈ [0.5, 2.0], default 1.0, multiplied into dense retrieval scores
-- Location: `pipeline/session_state.py:SessionState.bucket_priors`
-- Adjacency graph: each bucket has exactly 2 neighbours (wraps around ordered tuple)
+**Bridge Pattern** — All `app.py` handlers follow `(payload_json: str, session: SessionState) -> tuple[str, SessionState]`. JS writes JSON to hidden `gr.Textbox` → Gradio fires Python handler → handler returns JSON → JS reads and updates DOM.
 
 ## Entry Points
 
-**Web Application:**
-- Location: `Multimodal AAC Implementation/app.py` (bottom: `demo.launch(server_name="0.0.0.0", server_port=7860)`)
-- Triggers: `python app.py` from within `Multimodal AAC Implementation/`
-- Responsibilities: Loads personas, starts GestureDetector + indexing thread, launches Gradio
-
-**Evaluation CLI:**
-- Location: `Multimodal AAC Implementation/eval/evaluate.py`
-- Triggers: `python eval/evaluate.py --persona alex_carter | --all | --ablation`
-- Responsibilities: Runs 5 metrics (intent accuracy, P@3, bucket hit, faithfulness, P95 latency), writes `eval/results_phase3.json`
-
-**Ingestion (standalone):**
-- Location: `Multimodal AAC Implementation/pipeline/ingestion.py` (`__main__` block)
-- Triggers: `python pipeline/ingestion.py`
-- Responsibilities: Self-test with Eleanor Torres fixture data
+| Entry Point | Command | Responsibilities |
+|-------------|---------|-----------------|
+| Gradio App | `python app.py` (from `Multimodal AAC Implementation/`) | Loads `.env`, loads personas, starts daemon threads, serves UI |
+| Evaluation CLI | `python eval/evaluate.py --persona alex_carter` | Runs 5 metrics + ablation, writes `eval/results_phase3.json` |
+| Milestone 2 Notebook | Jupyter execution | TF-IDF baseline experiments |
 
 ## Architectural Constraints
 
-- **Threading:** Gesture detector runs on a persistent daemon thread. ChromaDB queries run on a `ThreadPoolExecutor` (one thread per bucket being searched). Gradio event handlers are synchronous.
-- **Global state:** `_gesture_detector` (GestureDetector instance), `_BIENCODER`, `_CROSSENCODER` (sentence-transformers models), `_NLI` (NLI model), `_CHROMA` (ChromaDB client) — all module-level singletons in `retriever.py` and `nli_scorer.py`
-- **Model loading:** Bi-encoder, cross-encoder, and NLI model load at import time (blocking). This means the first import of `retriever.py` or `nli_scorer.py` incurs model download + load latency.
-- **API dependencies:** Core generation requires `GROQ_API_KEY`. Evidence summarization requires `ANTHROPIC_API_KEY` (optional; falls back to truncation). MediaPipe/OpenCV are optional (detector degrades to "neutral" if absent).
-- **Persona file naming:** All persona keys are snake_case file stems (e.g., `alex_carter` → `personas/alex_carter.json`). The `_to_key()` helper in retriever and generator normalises display names to this format.
+- **Threading:** `GestureDetector` and `_startup_index()` run as daemon threads. All pipeline calls are synchronous in the Gradio worker thread. `_startup_lock` / `threading.Event` guard startup state.
+- **Global state:** `_gesture_detector` and `_CHROMA` (ChromaDB `PersistentClient`) are module-level singletons. ML models cached via `functools.lru_cache(maxsize=1)`.
+- **API key dependency:** App starts without `GROQ_API_KEY` but all generation/classification calls raise `EnvironmentError`. `ANTHROPIC_API_KEY` is optional (summarizer falls back to truncation).
+- **Working directory dependency:** `add_persona_handler()` uses `Path("personas")` (relative), not `_APP_DIR / "personas"`. Must be launched from `Multimodal AAC Implementation/`.
 
-## Anti-Patterns
+## Error Handling Strategy
 
-### Passing intent string as session_priors argument
+Defensive catch-all at bridge layer; graceful degradation in ML components:
+- All `app.py` bridge handlers: `try/except Exception` → structured JSON error dict
+- `gesture_detector.py`: entire capture loop wrapped; any error → `"neutral"` cue
+- `intent_router.py`: `_fallback()` on any Groq API error → PERSONAL intent, 0.5 confidence
+- `summarizer.py`: falls back to first-16-word truncation on Anthropic API failure
+- Optional imports (`cv2`, `mediapipe`): `try/except ImportError` so app loads without vision deps
 
-**What happens:** Legacy callers pass an intent string (e.g. `"PERSONAL"`) as the third positional argument to `retriever.retrieve()`.
-**Why it's wrong:** `session_priors` expects a `dict[str, float]`; passing a string causes all bucket weights to default to 1.0.
-**Do this instead:** Pass `session_state.get_priors()` as the `session_priors` keyword argument; the function silently ignores non-dict values (`Multimodal AAC Implementation/pipeline/retriever.py` line 257).
-
-### Reading persona JSON on every generate call
-
-**What happens:** `generator._load_persona()` opens and parses the JSON file on every single call to `generate_response()`.
-**Why it's wrong:** File I/O on every request adds latency and prevents persona updates from being atomic.
-**Do this instead:** Cache loaded persona dicts keyed by file path + mtime, or pre-load all personas at startup.
-
-## Error Handling
-
-**Strategy:** Defensive — every bridge handler and pipeline stage wraps in broad `except Exception` and returns a structured error dict rather than raising to the UI.
-
-**Patterns:**
-- Bridge handlers (`app.py`): `except Exception as exc: logger.exception(...); return json.dumps({"error": str(exc), ...})`
-- Groq API calls: `ingestion.py` implements `_groq_call_with_retry()` with up to 4 retries on 429 rate limits, parsing the suggested wait time from the error message
-- GestureDetector: all frame processing errors caught and logged; `_current_cue` always remains a valid string
-- Retriever bucket queries: `_query_bucket()` returns `[]` on any exception, so a failed bucket does not abort retrieval from other buckets
-
-## Cross-Cutting Concerns
-
-**Logging:** Python `logging` module throughout; module-level `logger = logging.getLogger(__name__)`. No centralised log configuration in the codebase — caller configures basicConfig.
-
-**Validation:** Minimal. Groq LLM output is parsed with fallback logic: invalid intent classes fall back to `"PERSONAL"` with confidence 0.5; invalid bucket labels fall back to `"preferences"`.
-
-**Authentication:** API keys read from environment variables: `GROQ_API_KEY` (required), `ANTHROPIC_API_KEY` (optional). No auth on the Gradio web interface.
+---
+*Architecture analysis: 2026-04-30*
