@@ -1,119 +1,117 @@
 # External Integrations
-
-**Analysis Date:** 2026-04-30
+_Last updated: 2026-04-30_
 
 ## APIs & External Services
 
-**LLM Inference — Groq:**
-- Service: [Groq Cloud API](https://console.groq.com)
-- Model: `llama-3.1-8b-instant` (Meta LLaMA 3.1 8B)
-- Usage:
-  - Intent classification — `pipeline/intent_router.py` (`classify_intent`)
-  - Semantic bucket classification during document ingestion — `pipeline/ingestion.py` (`_classify_batch`, `_classify_single`, `extract_profile`)
-  - Main AAC response generation — `pipeline/generator.py` (`generate_response`)
-- SDK: `groq` Python package (`from groq import Groq`)
-- Auth: `GROQ_API_KEY` environment variable; raises `EnvironmentError` if absent
-- Rate limiting: `pipeline/ingestion.py` implements retry-with-backoff on `GroqRateLimitError` (up to 4 retries, parses `try again in Xs` from error message); 3-second sleep between ingestion batches to stay under free-tier TPM ceiling
+**LLM Inference (Groq):**
+- Service: Groq Cloud API
+- Purpose: Intent classification, AAC response generation, chunk bucket classification, persona profile extraction
+- Model: `llama-3.1-8b-instant`
+- SDK/Client: `groq` Python package
+- Auth: `GROQ_API_KEY` environment variable
+- Used in: `pipeline/generator.py`, `pipeline/intent_router.py`, `pipeline/ingestion.py`
+- Rate limit handling: `RateLimitError` caught with exponential retry (up to 4 retries, 25s default wait) in `pipeline/ingestion.py`
 
-**LLM Inference — Anthropic:**
-- Service: [Anthropic API](https://api.anthropic.com)
+**LLM Inference (Anthropic):**
+- Service: Anthropic Claude API
+- Purpose: Display-only summarization of retrieved evidence passages (not used for generation)
 - Model: `claude-sonnet-4-6`
-- Usage: Display-only evidence summarization — `pipeline/summarizer.py` (`summarize_evidence`)
-- SDK: `anthropic` Python package (`from anthropic import Anthropic`)
-- Auth: `ANTHROPIC_API_KEY` environment variable; degrades gracefully (16-word truncation) if absent or on API failure
-- Not used in the core generation pipeline — only called from the UI evidence panel
+- SDK/Client: `anthropic` Python package
+- Auth: `ANTHROPIC_API_KEY` environment variable
+- Used in: `pipeline/summarizer.py`
+- Fallback: If `ANTHROPIC_API_KEY` is absent or call fails, truncates to first 16 words
 
-**Embedding Models (HuggingFace Hub — downloaded at first run):**
-- `sentence-transformers/all-MiniLM-L6-v2` — bi-encoder for dense retrieval in `pipeline/retriever.py`; loaded once at module level
-- `cross-encoder/ms-marco-MiniLM-L-6-v2` — cross-encoder reranker in `pipeline/retriever.py`; loaded once at module level
-- `cross-encoder/nli-deberta-v3-small` — NLI faithfulness scorer in `pipeline/nli_scorer.py`; loaded once at module level
-- All models downloaded via `sentence-transformers` library to local HuggingFace cache; no API key required
+**Hugging Face Model Hub (implicit):**
+- Service: Hugging Face Hub (download-only, no API key required for public models)
+- Purpose: Downloads sentence-transformer and cross-encoder model weights on first run
+- Models downloaded:
+  - `sentence-transformers/all-MiniLM-L6-v2` (bi-encoder)
+  - `cross-encoder/ms-marco-MiniLM-L-6-v2` (reranker)
+  - `cross-encoder/nli-deberta-v3-small` (NLI faithfulness scorer)
+- SDK/Client: `sentence_transformers` library handles downloads transparently
+- Auth: None required (public models)
 
 ## Data Storage
 
 **Vector Database:**
-- Type: ChromaDB (embedded, persistent)
-- Client: `chromadb.PersistentClient` (no network; fully local)
-- Data path: `Multimodal AAC Implementation/chroma_db/` (gitignored)
-- Schema: one collection per `{persona_key}_{bucket}` combination (e.g., `alex_carter_family`); 5 buckets per persona: `family`, `medical`, `daily_routine`, `preferences`, `social`
-- HNSW cosine space for all collections
-- Used by: `pipeline/retriever.py` for indexing (`index_persona`, `clear_and_reindex_persona`) and querying (`retrieve`)
+- Provider: ChromaDB (`chromadb.PersistentClient`)
+- Storage location: `Multimodal AAC Implementation/chroma_db/` (gitignored, generated at runtime)
+- Schema: One collection per `{persona_key}_{bucket}` combination (5 buckets: `family`, `medical`, `daily_routine`, `preferences`, `social`)
+- Distance metric: Cosine (`"hnsw:space": "cosine"`)
+- Client initialized at module import in `pipeline/retriever.py`
+- Collections stored as binary HNSW index files + SQLite (`chroma_db/chroma.sqlite3`)
 
-**Flat-file Persona Storage:**
-- Format: JSON files in `Multimodal AAC Implementation/personas/`
-- Schema: `name`, `age`, `condition`, `communication_style`, `cue_calibration`, `source_documents`, `chunk_count`, `memory_corpus` (list of chunk dicts with `id`, `bucket`, `text`, `source_file`, `chunk_index`)
-- Written by: `pipeline/ingestion.py` (`save_persona`) and `app.py` (`add_persona_handler`)
-- Read by: `pipeline/generator.py`, `pipeline/retriever.py`, `eval/evaluate.py`
-- Preloaded personas: `personas/alex_carter.json`, `personas/maria_santos.json`, `personas/jamie_park.json`
+**Persona JSON Store (filesystem):**
+- Location: `Multimodal AAC Implementation/personas/`
+- Format: One `.json` file per persona (e.g., `alex_carter.json`, `maria_santos.json`, `jamie_park.json`)
+- Written by: `pipeline/ingestion.py:save_persona()`
+- Read by: `pipeline/generator.py`, `pipeline/retriever.py`, `pipeline/intent_router.py`
+- Contents: `name`, `age`, `condition`, `communication_style`, `cue_calibration`, `memory_corpus` (chunked documents), `source_documents`, `chunk_count`
 
-**Milestone 2 Data (research/evaluation only):**
-- `Milestone2/data/all_memories.json` — flat memory corpus for baseline experiments
-- `Milestone2/data/eval_queries.json` — evaluation query set
-- `Milestone2/data/profile_aac_user_0{1,2,3}.json` — three AAC user profiles
-- `Milestone2/outputs/baseline_results.json` — stored evaluation output
-- Not used by the live application (`app.py`); consumed only by `Milestone2/AAC_Milestone2_Baseline.ipynb`
+**Evaluation Data (filesystem):**
+- Location: `Milestone2/data/` — `profile_aac_user_0{1,2,3}.json`, `all_memories.json`, `eval_queries.json`
+- Location: `Milestone2/outputs/` — `baseline_results.json`
+- Generated by: `Milestone2/AAC_Milestone2_Baseline.ipynb`
 
 **File Storage:**
-- Local filesystem only
-- Documents uploaded via UI are written to a `tempfile.mkdtemp()` directory, processed, then deleted via `shutil.rmtree` (`app.py`, `upload_handler`)
+- Local filesystem only; no cloud object storage (S3, GCS, etc.)
+- Uploaded documents are written to a `tempfile.mkdtemp()` directory and deleted after ingestion (`app.py:upload_handler`)
 
 **Caching:**
-- No explicit cache layer; sentence-transformers models are cached by HuggingFace to `~/.cache/huggingface/`
+- No explicit caching layer; ChromaDB's idempotency check (`col.count() == expected`) prevents redundant re-indexing
 
 ## Authentication & Identity
 
-**Auth Provider:** None — no user authentication system
-- The Gradio app is single-user local; `gr.State` stores per-tab `SessionState` objects in-process
-- No login, no tokens, no user accounts
+**Auth Provider:** None — no user login, authentication, or session identity
+- Sessions are per-browser-tab Gradio `gr.State` objects (`SessionState` instances)
+- No user accounts, no persistent session storage across page reloads
 
 ## Monitoring & Observability
 
-**Error Tracking:** None — no Sentry, Datadog, or equivalent
+**Error Tracking:** None (no Sentry, Datadog, etc.)
 
 **Logs:**
-- Python `logging` module used throughout all pipeline modules
-- Log level controlled via standard Python logging configuration; no structured logging
-- Key loggers: `pipeline.gesture_detector`, `pipeline.ingestion`, `pipeline.retriever`, `pipeline.intent_router`, `pipeline.session_state`
-- App-level logger: `app.py` uses `logging.getLogger(__name__)`
+- Python `logging` module used throughout (`logger = logging.getLogger(__name__)`)
+- Log levels: `INFO` for startup/shutdown events, `WARNING` for degraded operation (missing camera, index failures), `DEBUG` for prior updates and session changes, `ERROR` for unhandled loop failures
+- No structured log shipping; output goes to stdout/stderr
+
+**Metrics:**
+- P95 latency computed in `eval/evaluate.py` using `numpy.percentile`
+- Latency returned per-call in `generate_response()` result dict (`latency_ms` field)
+- Faithfulness score computed per-call via NLI scorer and returned in pipeline result
 
 ## CI/CD & Deployment
 
-**Hosting:** Local machine only — `demo.launch(server_name="0.0.0.0", server_port=7860, share=False)`
-- `share=False` means no Gradio public tunneling
-- No Dockerfile, no `railway.toml`, no Heroku Procfile, no GitHub Actions
+**Hosting:** Local only — `demo.launch(server_name="0.0.0.0", server_port=7860, share=False)`
+- No cloud deployment configuration detected (no Dockerfile, no `render.yaml`, no `fly.toml`, no Heroku `Procfile`)
 
 **CI Pipeline:** None detected
 
 ## Environment Configuration
 
-**Required env vars:**
-- `GROQ_API_KEY` — Must be set before starting `app.py`; missing key raises `EnvironmentError` on first LLM call
+**Required environment variables:**
+- `GROQ_API_KEY` — Groq API key; raises `EnvironmentError` at call time if missing (checked in `_groq_client()` in `pipeline/generator.py`, `pipeline/intent_router.py`, `pipeline/ingestion.py`)
 
-**Optional env vars:**
-- `ANTHROPIC_API_KEY` — Evidence summarization; app works without it (truncation fallback)
+**Optional environment variables:**
+- `ANTHROPIC_API_KEY` — Anthropic API key; if absent, `pipeline/summarizer.py` falls back to word truncation silently
 
 **Secrets location:**
-- Expected: local `.env` file (gitignored) or shell environment; no secrets manager, vault, or cloud parameter store in use
+- `.env` file listed in `.gitignore`; not committed
+- In Milestone 2 notebook (`Milestone2/AAC_Milestone2_Baseline.ipynb`), a Groq API key is hardcoded in Cell 2 — this is a security concern for any public sharing of the notebook
 
 ## Webhooks & Callbacks
 
-**Incoming:** None — no webhook endpoints; the Gradio JS/Python bridge uses hidden `gr.Textbox` polled at 150ms intervals as a synchronous message bus
+**Incoming:** None
+**Outgoing:** None (all external calls are synchronous request-response)
 
-**Outgoing:**
-- Groq API: chat completions at `https://api.groq.com` (via SDK)
-- Anthropic API: messages at `https://api.anthropic.com` (via SDK)
-- HuggingFace Hub: model downloads at startup (one-time per new environment)
+## Camera / Hardware Integration
 
-## Computer Vision Integration
-
-**MediaPipe (local):**
-- `mp.solutions.hands.Hands` — hand landmark detection; detects thumbs up / thumbs down
-- `mp.solutions.face_mesh.FaceMesh` — 468 facial landmarks; detects smile (lip corner distance ratio) and head nod (nose tip y-displacement)
-- Runs in daemon background thread (`pipeline/gesture_detector.py`, `GestureDetector._loop`)
-- Reads from OS camera device via OpenCV `cv2.VideoCapture(device_index)`
-- All processing is fully local; no frames leave the device
-- Gesture output (`thumbs_up`, `thumbs_down`, `head_nod_neg`, `smile`, `neutral`) is thread-safe via `threading.Lock`
+**Webcam:**
+- Accessed via `cv2.VideoCapture(device_index)` in `pipeline/gesture_detector.py`
+- Runs in a background daemon thread (`GestureDetectorThread`)
+- Browser-side camera stream accessed separately via `navigator.mediaDevices.getUserMedia` for the UI preview (display only; gesture detection runs server-side)
+- Camera switching supported via `GestureDetector.switch_camera(device_index)` bridged through `app.py:cam_switch_handler`
 
 ---
 
-*Integration audit: 2026-04-30*
+_Integration audit: 2026-04-30_
