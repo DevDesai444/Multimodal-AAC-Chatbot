@@ -1,0 +1,175 @@
+# Requirements — Multimodal AAC Chatbot Phase 3
+
+> Source: course brief (`ProjectTopics_2026_CSE_635__NLP_and_Text_Mining_Final.pdf`, P4)
+> + Milestone 2 baseline report (`Milestone2/milestone2_devchira_v1.pdf`).
+> Scope window: build May 1, video May 3, paper + in-class demo May 6.
+
+REQ-IDs use `<CAT>-<NN>` format. CAT codes:
+
+| Code | Meaning                          |
+|------|----------------------------------|
+| RAG  | Retrieval-Augmented core pipeline |
+| INT  | Intent / routing                  |
+| MEM  | Memory store                      |
+| CUE  | Multimodal cue + perception       |
+| GEN  | Response generation               |
+| EVAL | Evaluation + metrics              |
+| UI   | Streamlit demo app                |
+| BON  | BONUS (course green-highlighted)  |
+| DOC  | Paper / slides / video            |
+
+---
+
+## v1 Requirements (in scope for Phase 3)
+
+### Intent routing (INT)
+
+- [ ] **INT-01**: System classifies each partner utterance into exactly one of {personal, contextual, open-domain} via a zero-shot **LLM router with chain-of-thought reasoning** (Groq llama-3.1-8b-instant).
+- [ ] **INT-02**: LLM router achieves ≥ 90% intent accuracy on the 60-query evaluation set (baseline 73.3% with TF-IDF; target reflects fixing the 27% open-domain misroute).
+- [ ] **INT-03**: Router falls back to TF-IDF anchor classification (Milestone 2 method) when the LLM call fails, times out, or returns malformed JSON. Fallback path is logged.
+- [ ] **INT-04**: Open-domain queries bypass retrieval entirely and route directly to LLM generation with a clearly labelled "no personal evidence" prompt scaffold.
+
+### Memory store + retrieval (MEM, RAG)
+
+- [ ] **MEM-01**: 5 personal-memory buckets (`family`, `medical`, `daily_routine`, `preferences`, `social`) materialise as 5 ChromaDB collections, one per persona.
+- [ ] **MEM-02**: Documents embedded with `sentence-transformers/all-MiniLM-L6-v2`. Embeddings persisted under `./chroma_db/<persona_id>/`. Ingestion is idempotent.
+- [ ] **MEM-03**: An ablation row evaluates `bge-small-en-v1.5` against `all-MiniLM-L6-v2` on Retrieval P@3 across all 60 queries.
+- [ ] **MEM-04**: Bucket hinting from Milestone 2 (keyword → bucket) is preserved as a pre-filter; absence of a hint triggers parallel search across all 5 buckets and merge-by-score.
+- [ ] **MEM-05**: Top-K=5 candidates per query feed downstream rerank; K is configurable via `config.py` constants.
+- [ ] **RAG-01**: A **cross-encoder reranker** (`cross-encoder/ms-marco-MiniLM-L-6-v2`) jointly scores (query, doc) pairs from MEM-05, returning Top-3 to the prompt composer.
+- [ ] **RAG-02**: Reranker latency ≤ 500 ms on a CPU laptop for K=5 candidates. P95 measured during eval.
+- [ ] **RAG-03**: Pipeline produces an explicit "no relevant evidence" signal when reranked top-1 score falls below threshold τ; downstream prompt acknowledges absence rather than inventing context.
+- [ ] **MEM-06**: Trajectory-aware bucket priors `πb ∈ [0.5, 2.0]` are preserved (carried from baseline). On accept: `πb ← min(2.0, πb + 0.1)`. On reject: `πb ← max(0.5, πb − 0.05)`.
+
+### Multimodal cue + perception (CUE)
+
+- [ ] **CUE-01**: **MediaPipe hand-landmark detection** classifies frames into one of {`thumbs_up`, `thumbs_down`, `like` (open hand), `none`} via deterministic finger-state rules.
+- [ ] **CUE-02**: **MediaPipe face-mesh detection** classifies smile / head-nod / head-shake / neutral via mouth-corner uplift heuristic and head-pitch / yaw deltas across consecutive frames.
+- [ ] **CUE-03**: A debounce window (default 600 ms) collapses raw frame events into discrete cue events to avoid jitter.
+- [ ] **CUE-04**: The cue resolver maps each cue event to a stylistic constraint string by reading the active persona's `cue_calibration` profile. Cues with no calibration map to `"no constraint"`.
+- [ ] **CUE-05**: A simulated-cue fallback mode (reading from a JSONL log, as in Milestone 2) is selectable via the UI toggle, and is the only mode used during headless evaluation.
+- [ ] **CUE-06**: Cue events are timestamped and aligned to the most recent partner utterance within a 2 s window for the prompt composer.
+
+### Response generation (GEN)
+
+- [ ] **GEN-01**: Augmented prompt is composed of: system instruction (profile + cue constraint), retrieved evidence (top-3 docs), conversation history (last 4 turns), and the partner query — in that exact order, structured per Milestone 2 layout.
+- [ ] **GEN-02**: Primary generation calls Groq `llama-3.1-8b-instant` with `temperature=0.4`, `max_tokens=120`.
+- [ ] **GEN-03**: System produces 3 candidate responses per partner turn (sampled at higher temperature, T=0.7) for the user to pick from. Top-1 is the default-accepted response.
+- [ ] **GEN-04**: All generation calls record latency, prompt-token count, and output-token count. Logs persist to `outputs/run.log`.
+
+### Faithfulness + safety (EVAL)
+
+- [ ] **EVAL-01**: An **NLI cross-encoder entailment model** (`cross-encoder/nli-deberta-v3-small` or equivalent) scores whether each response sentence is entailed, neutral, or contradicted by the union of retrieved evidence + persona profile.
+- [ ] **EVAL-02**: Faithfulness metric = fraction of response sentences with entailment label `entailment` ∨ `neutral`. Hallucination rate = fraction with `contradiction`.
+- [ ] **EVAL-03**: Eval suite reports per-persona and aggregate: intent accuracy, P@3, bucket hit rate, NLI faithfulness, hallucination rate, mean + P95 latency, multimodal alignment (cue → tone correctness on a 20-cue subset).
+- [ ] **EVAL-04**: Ablation table includes: (a) TF-IDF baseline vs dense retrieval, (b) no-rerank vs cross-encoder rerank, (c) MiniLM vs bge-small embeddings, (d) entity-overlap vs NLI faithfulness scorer.
+- [ ] **EVAL-05**: Plots produced and saved to `outputs/plots/`: improvement deltas vs baseline (bar chart), latency CDF, ablation comparison.
+
+### Streamlit demo app (UI)
+
+- [ ] **UI-01**: User selects active persona from a dropdown (3 options).
+- [ ] **UI-02**: Live webcam tile displays current frame plus a green/red badge showing latest detected cue (e.g. `thumbs_up @ 2.1s`).
+- [ ] **UI-03**: A toggle switches between "Live MediaPipe" and "Simulated cue log" modes.
+- [ ] **UI-04**: Partner-input text box submits an utterance to the pipeline; response appears within 6 s.
+- [ ] **UI-05**: Three candidate responses display side-by-side; user clicks the preferred candidate to accept (drives bucket prior update).
+- [ ] **UI-06**: A right-side inspector panel shows: retrieved top-3 evidence with scores, intent class with confidence, applied cue constraint, and per-stage latency badges.
+- [ ] **UI-07**: A "reset session" button clears conversation history, bucket priors, and gaze trajectory state.
+- [ ] **UI-08**: App launches via `streamlit run app.py` and reads API keys from `.env` (Groq); never hard-codes secrets.
+
+### BONUS (BON) — selected by user
+
+- [ ] **BON-01 (B1: Latency fallback)**: When the primary Groq call exceeds a `LATENCY_THRESHOLD_MS` (default 5000), the orchestrator cancels and re-issues to a faster fallback model (`llama-3.2-3b-instant` on Groq, or `llama-3.1-8b-instant-128k`). Fallback events are surfaced as a UI badge.
+- [ ] **BON-02 (B2: Candidate-selection feedback)**: Clicking a candidate response (a) applies the bucket-prior accept update, *and* (b) appends a "session-preferred response" embedding into a per-session in-memory store that boosts re-rank for similar future queries within the same conversation.
+- [ ] **BON-03 (B3: Gaze-based retrieval activation)**: MediaPipe iris tracking detects sustained gaze (≥ 1.5 s) on a UI-tagged region (e.g. a "Family photos" widget). A gaze hit forces `πb ← 2.0` for the corresponding bucket for the next query, then decays.
+- [ ] **BON-04 (B4: Voice/gesture conflict resolution)**: Optional microphone capture (off by default; activated via UI toggle) records a 2 s clip after the partner utterance. If a Whisper-tiny transcript of the user's vocalisation contradicts the simultaneous gesture (e.g. headshake + "yeah"), the system surfaces a "Did you mean…?" clarification candidate before committing the response.
+
+### Paper, slides, video (DOC)
+
+- [ ] **DOC-01**: ACL-format LaTeX paper, ≤ 5 pages, with sections: Problem, Data, Architecture, Experiments + Ablations, Error Analysis, Conclusion + Limitations. Reuses Milestone 2 prose where unchanged.
+- [ ] **DOC-02**: Paper includes figures: system diagram (updated for Phase 3), baseline-vs-Phase 3 metric bar chart, ablation table, latency CDF, sample transcript table.
+- [ ] **DOC-03**: Demo video (≈ 3–5 min) recorded and submitted by 2026-05-03. Shows: persona switch, live cue detection (thumbs-up + headshake), partner query → 3 candidates → selection → re-rank update, evidence inspector, latency-fallback trigger.
+- [ ] **DOC-04**: Slide deck (.pptx, ~10 slides) for in-class May 6 demo: problem, architecture, key results, live demo segment, lessons learned.
+- [ ] **DOC-05**: Submission zip: `ProjectPhase3_<UBid>.zip` containing `app.py`, `pipeline/`, `perception/`, `eval/`, `data/`, `requirements.txt`, `README.md`, paper PDF, slides .pptx.
+
+---
+
+## v2 Requirements (deferred — not in Phase 3)
+
+- Persistent multi-session memory beyond bucket priors (e.g. long-term user preference learning).
+- Real (non-synthetic) AAC user data with IRB approval.
+- Mobile / native AAC tablet client.
+- TTS / STT pipeline integrated end-to-end (only stub used in B4 if needed).
+- Cloud deployment (Streamlit Cloud / HF Spaces) — currently optional polish if time remains May 5.
+- Beating SOTA on benchmark datasets — story is architectural, not a metric race.
+- Fine-tuning any model.
+
+## Out of Scope (will not build)
+
+- ❌ The flawed `Multimodal AAC Implementation/` folder is not imported, ported, or benchmarked. Reason: user flagged as flawed implementation.
+- ❌ Auth, multi-user, rate limiting. Reason: single-user demo.
+- ❌ Persistent storage of user data outside `./chroma_db/`. Reason: privacy + scope.
+- ❌ Real AAC user studies. Reason: no IRB, course explicitly authorises synthetic data.
+- ❌ Browser-side MediaPipe.js. Reason: user chose Python backend.
+
+---
+
+## Quality Bar for Each Requirement
+
+A requirement is "done" when:
+
+1. Code path exists and is exercised by either a smoke test or an eval run.
+2. Behaviour is observable from the Streamlit UI (for UI/CUE/GEN/BON requirements) **or** appears in `outputs/phase3_results.json` (for EVAL/INT/MEM/RAG requirements).
+3. The Phase 3 paper section that describes the requirement has at least one supporting figure or table row.
+4. No secret hard-coding; no fallback that silently swallows errors without logging.
+
+---
+
+## Traceability
+
+| REQ-ID    | Phase | Status |
+|-----------|-------|--------|
+| INT-01    | P1    | open   |
+| INT-02    | P1    | open   |
+| INT-03    | P1    | open   |
+| INT-04    | P1    | open   |
+| MEM-01    | P1    | open   |
+| MEM-02    | P1    | open   |
+| MEM-03    | P1    | open   |
+| MEM-04    | P1    | open   |
+| MEM-05    | P1    | open   |
+| MEM-06    | P1    | open   |
+| RAG-01    | P1    | open   |
+| RAG-02    | P1    | open   |
+| RAG-03    | P1    | open   |
+| GEN-01    | P1    | open   |
+| GEN-02    | P1    | open   |
+| GEN-03    | P1    | open   |
+| GEN-04    | P1    | open   |
+| CUE-01    | P2    | open   |
+| CUE-02    | P2    | open   |
+| CUE-03    | P2    | open   |
+| CUE-04    | P2    | open   |
+| CUE-05    | P2    | open   |
+| CUE-06    | P2    | open   |
+| UI-01     | P2    | open   |
+| UI-02     | P2    | open   |
+| UI-03     | P2    | open   |
+| UI-04     | P2    | open   |
+| UI-05     | P2    | open   |
+| UI-06     | P2    | open   |
+| UI-07     | P2    | open   |
+| UI-08     | P2    | open   |
+| BON-01    | P3    | open   |
+| BON-02    | P3    | open   |
+| BON-03    | P3    | open   |
+| BON-04    | P3    | open   |
+| EVAL-01   | P4    | open   |
+| EVAL-02   | P4    | open   |
+| EVAL-03   | P4    | open   |
+| EVAL-04   | P4    | open   |
+| EVAL-05   | P4    | open   |
+| DOC-01    | P5    | open   |
+| DOC-02    | P5    | open   |
+| DOC-03    | P5    | open   |
+| DOC-04    | P5    | open   |
+| DOC-05    | P5    | open   |

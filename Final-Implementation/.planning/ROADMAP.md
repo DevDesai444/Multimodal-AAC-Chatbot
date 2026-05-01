@@ -1,0 +1,447 @@
+# Roadmap — Multimodal AAC Chatbot Phase 3
+
+> **Mode**: YOLO. **Granularity**: Coarse (5 phases).
+> **Calendar**: May 1 (today) build → May 3 video → May 6 paper + in-class.
+> **Owner**: Dev Desai (solo).
+> Every requirement from `REQUIREMENTS.md` is mapped to exactly one phase.
+
+## Calendar at a glance
+
+| Phase | Window                          | Goal                                                                 | Reqs mapped                  |
+|-------|---------------------------------|----------------------------------------------------------------------|------------------------------|
+| P1    | **2026-05-01 morning–midday**   | Headless end-to-end pipeline (no UI yet, simulated cues)             | MEM, RAG, INT, GEN (16 reqs) |
+| P2    | **2026-05-01 afternoon–evening**| MediaPipe live perception + Streamlit demo app                       | CUE, UI (14 reqs)            |
+| P3    | **2026-05-01 late + May 2 AM**  | Four selected BONUS features                                         | BON (4 reqs)                 |
+| P4    | **2026-05-02 PM**               | Evaluation suite, NLI faithfulness, ablation matrix, plots           | EVAL (5 reqs)                |
+| P5    | **2026-05-03 → 2026-05-06**     | ACL paper, demo video (May 3), slides, submission zip                | DOC (5 reqs)                 |
+
+**Coverage check**: 44 active requirements; all 44 mapped. ✓
+
+---
+
+## Phase 1 — Pipeline Core (headless, simulated cues)
+
+**Window**: 2026-05-01, ~5 hours.
+
+**Goal**: A function `respond(persona_id, partner_utterance, cue_event)` returns
+a 3-candidate response list with retrieved evidence and metrics, end-to-end on
+all 3 personas, using dense ChromaDB retrieval + cross-encoder rerank + LLM
+intent router + Groq llama-3.1 generation. **No UI yet.** Everything runnable
+via `python -c "from pipeline import respond; ..."` plus a smoke test.
+
+### Requirements mapped (16)
+
+`MEM-01, MEM-02, MEM-03, MEM-04, MEM-05, MEM-06, RAG-01, RAG-02, RAG-03,
+INT-01, INT-02, INT-03, INT-04, GEN-01, GEN-02, GEN-03, GEN-04`
+
+### Success criteria (observable behaviours)
+
+1. ✅ `pytest tests/test_pipeline_smoke.py -q` passes for at least three
+   queries per persona (one personal, one contextual, one open-domain).
+2. ✅ For a personal query like *"What time is your therapy?"* on Alex,
+   the top-1 retrieved doc is from the `daily_routine` bucket on ≥ 8/10
+   personal queries.
+3. ✅ For an open-domain query like *"What is ALS?"* the LLM router returns
+   `open-domain` with no retrieval invoked (logged).
+4. ✅ Each call returns 3 candidate responses, all under 6 s end-to-end on a
+   typical broadband connection (Groq region-dependent; soft target).
+5. ✅ Switching the embedding model from MiniLM to bge-small via a config
+   flag re-ingests and runs without code changes.
+
+### Plan stub (files in build order)
+
+```
+Final-Implementation/
+├── requirements.txt          # deps: streamlit, chromadb, sentence-transformers,
+│                             #       groq, python-dotenv, mediapipe, opencv-python,
+│                             #       sentence-transformers (cross-encoder),
+│                             #       transformers (NLI), numpy, pandas, matplotlib, pytest
+├── .env.example              # GROQ_API_KEY=...
+├── data/                     # cp -r ../Milestone2/data/ ./data/
+│   └── (all_memories.json, eval_queries.json, profile_aac_user_0{1..3}.json)
+├── pipeline/
+│   ├── __init__.py           # exports: respond(persona_id, query, cue_event)
+│   ├── config.py             # K=5, RERANK_TOP=3, LATENCY_THRESHOLD_MS=5000,
+│   │                         # EMBEDDER="all-MiniLM-L6-v2", BUCKETS=[…]
+│   ├── data_loader.py        # load profiles + memories + eval queries
+│   ├── retrieval.py          # ChromaDB collections per (persona, bucket); ingest()
+│   ├── reranker.py           # CrossEncoder("ms-marco-MiniLM-L-6-v2"); rerank(q, docs)
+│   ├── bucket_priors.py      # in-memory dict {persona_id: {bucket: pi}}; +0.1/-0.05
+│   ├── intent_router.py      # LLM CoT classify; TF-IDF fallback (port from M2)
+│   ├── prompt_composer.py    # exact M2 layout, with cue_constraint slot
+│   ├── llm_client.py         # Groq .chat.completions.create(); returns (text, latency_ms)
+│   └── orchestrator.py       # top-level respond(...) glue
+└── tests/
+    └── test_pipeline_smoke.py
+```
+
+### Build order
+
+1. **Scaffold** (15 min) — `requirements.txt`, `.env.example`, copy `data/` from `Milestone2/data/`, create empty package skeleton.
+2. **Retrieval ingest** (45 min) — `retrieval.py`: per-persona ChromaDB client; ingest all memories with bucket as collection name; idempotent (skip on existing).
+3. **Reranker** (20 min) — `reranker.py`: load `cross-encoder/ms-marco-MiniLM-L-6-v2`; rerank top-K candidates; return top-3.
+4. **Bucket priors** (15 min) — port directly from Milestone 2 notebook code; in-memory dict.
+5. **LLM intent router** (45 min) — Groq CoT prompt with 3 examples per class; JSON output parser; TF-IDF fallback for malformed JSON or timeouts (lift M2 anchor list verbatim).
+6. **Prompt composer** (20 min) — render exact Milestone 2 SYSTEM/USER layout with the cue_constraint string slotted into SYSTEM block.
+7. **LLM client** (20 min) — Groq SDK wrapper; record latency + token counts.
+8. **Orchestrator** (45 min) — `respond()` top-level: route → retrieve → rerank → compose → 3-sample generate → return structured result.
+9. **Smoke test** (30 min) — 3 queries × 3 personas; assert structure of returned dict; assert top-1 bucket correctness on personal queries.
+
+### Risks + mitigations
+
+- ChromaDB persistence layout: write to `./chroma_db/<persona_id>/` and pin `chromadb>=0.5,<1.0` to avoid breaking-change churn.
+- Groq schema changes: pin `groq>=0.11,<1.0`. JSON parsing wrapped in try/except → fallback to TF-IDF anchor router.
+- Cross-encoder cold load: load lazily on first rerank call to keep tests fast.
+
+### Done when
+
+All 16 mapped requirements pass their quality bar (REQUIREMENTS.md §Quality Bar);
+smoke test green; an ad-hoc CLI like `python -c "from pipeline import respond; print(respond('aac_user_01', 'What time is your therapy?', 'thumbs_up'))"` returns the expected shape.
+
+---
+
+## Phase 2 — Multimodal Perception + Streamlit Demo
+
+**Window**: 2026-05-01, ~5 hours.
+
+**Goal**: A working `streamlit run app.py` where the user picks a persona,
+sees their webcam tile with live cue badges, types a partner utterance, and
+sees 3 candidate responses with full inspector panel (retrieved evidence,
+intent class, latency, bucket priors visualised).
+
+### Requirements mapped (14)
+
+`CUE-01, CUE-02, CUE-03, CUE-04, CUE-05, CUE-06, UI-01, UI-02, UI-03, UI-04,
+UI-05, UI-06, UI-07, UI-08`
+
+### Success criteria
+
+1. ✅ `streamlit run app.py` opens at `localhost:8501` and the webcam tile is
+   live within 5 s of page load.
+2. ✅ A thumbs-up in front of the camera flips a green badge `cue: thumbs_up`
+   within 1 s; a head-shake flips it to `head_shake`.
+3. ✅ Switching the persona dropdown to Jamie changes the cue→constraint
+   mapping in the inspector (e.g. `thumbs_up → "correct - confirm and continue"`).
+4. ✅ Submitting *"Want to watch a movie?"* with thumbs-up → 3 candidates
+   appear within 6 s; inspector shows top-3 evidence with bucket labels;
+   selecting candidate-2 visibly bumps that bucket's prior in the bar.
+5. ✅ The "Live MediaPipe ↔ Simulated cue log" toggle works without restart.
+6. ✅ "Reset session" wipes conv history, priors back to 1.0, and clears
+   gaze trajectory.
+
+### Plan stub
+
+```
+Final-Implementation/
+├── perception/
+│   ├── __init__.py             # exports CueStream
+│   ├── mediapipe_pipeline.py   # captures frames; returns cue events on a queue
+│   ├── gesture_classifier.py   # finger-state rules → thumbs_up / down / open
+│   ├── affect_classifier.py    # mouth-corner uplift; head pitch/yaw deltas
+│   ├── debounce.py             # collapses rapid duplicates (default 600 ms)
+│   └── simulated_cue.py        # reads JSONL log; same interface
+└── app.py                      # Streamlit single-file
+```
+
+### Build order
+
+1. **MediaPipe gesture pipeline** (60 min) — `mediapipe_pipeline.py`:
+   `mp.solutions.hands` + `face_mesh`; per-frame classifier returns one of the
+   cue labels or `None`. Wrap in a thread that pushes to a `queue.Queue`.
+2. **Debounce + dual-mode** (30 min) — collapse runs of identical frames to a
+   single event spaced ≥ debounce_ms apart; CueStream interface returns
+   either live MediaPipe events or simulated-log events depending on mode.
+3. **Cue → constraint resolver** (15 min) — read active persona JSON;
+   look up `cue_calibration[cue]`; cache per persona.
+4. **Streamlit shell** (45 min) — page layout: 2-column.
+   - Left col: webcam tile (`st.empty()` updated by background thread; or
+     `st.camera_input` snapshot mode as Plan B), latest-cue badge, mode toggle.
+   - Right col: persona dropdown, partner-input form, candidate panel,
+     inspector panel.
+5. **Wiring to pipeline** (45 min) — on submit, call
+   `respond(persona_id, query, latest_cue)`; render candidates with
+   click-to-accept buttons.
+6. **Inspector panel** (45 min) — top-3 evidence list, intent class +
+   confidence, applied cue constraint, per-stage latency badges, bucket
+   prior bar chart (`st.bar_chart`).
+7. **Reset + session state** (20 min) — `st.session_state` for conv history,
+   priors, last cue, gaze state. Reset button clears all.
+
+### Risks + mitigations
+
+- Streamlit + MediaPipe webcam threading is famously fragile.
+  - Plan A: live thread + `st.empty().image()` polling.
+  - Plan B (if A flakes after 30 min): `st.camera_input` (snapshot per click)
+    while the simulated-cue toggle becomes the demo path; live mode shipped
+    as best-effort.
+- Persona switch leaking state: clear bucket priors and conv history on
+  dropdown change.
+- Webcam permission prompts during demo: dry-run on the demo laptop on May 5.
+
+### Done when
+
+All 14 mapped requirements pass; you can run an unscripted demo on your
+laptop without restarting the app.
+
+---
+
+## Phase 3 — Bonus Features
+
+**Window**: 2026-05-01 late evening + 2026-05-02 morning, ~4 hours.
+
+**Goal**: All four selected BONUS features layered on top of the working
+demo without breaking it.
+
+### Requirements mapped (4)
+
+`BON-01, BON-02, BON-03, BON-04`
+
+### Build order (priority — drop the last one if time slips)
+
+1. **BON-01 Latency-optimised fallback** (45 min) —
+   - In `llm_client.py`, wrap the primary call in `asyncio.wait_for(timeout=LATENCY_THRESHOLD_MS/1000)`.
+   - On `TimeoutError`: re-issue to `llama-3.2-3b-instant` (or whichever
+     fastest Groq model is available at run time). Tag the response.
+   - In the UI inspector, show a yellow `fallback` badge when triggered.
+
+2. **BON-02 Candidate-selection feedback** (45 min) —
+   - When user clicks candidate-N, additionally embed that response with
+     MiniLM and append `(query_embedding, response_embedding)` to a
+     `session_preferred` list.
+   - On the next query in the same session, the reranker score is summed
+     with `α · cosine(query_emb, session_preferred_query)` for any candidate
+     whose response was previously preferred. Default `α=0.15`.
+
+3. **BON-03 Gaze-based retrieval activation** (60 min) —
+   - In `mediapipe_pipeline.py`, use `face_mesh` iris landmarks (468–477) to
+     estimate gaze direction relative to the webcam frame.
+   - In the Streamlit page, define UI regions tagged with bucket names (e.g.
+     a "Family" widget on the right). Each cycle, project gaze (x,y) onto
+     normalized page coords; if the same region is gazed at for ≥ 1.5 s,
+     emit a `gaze_hit:<bucket>` event.
+   - In `bucket_priors.py`, on `gaze_hit:<bucket>`: `pi[bucket] = 2.0`,
+     decaying by 0.1 per subsequent query until natural recovery.
+   - Add a "Force bucket" debug switch in UI for fail-safe demo control.
+
+4. **BON-04 Voice/gesture conflict resolution** (60 min, may slip) —
+   - Add an "audio cue" toggle in the UI; when on, after pressing submit
+     also record 2 s of mic audio.
+   - Run `whisper-tiny` (`openai-whisper` package) on the clip to produce a
+     short transcript.
+   - Heuristic: if transcript contains an affirmative word
+     (`yes/yeah/sure/ok`) and the cue is `head_shake/thumbs_down`, OR
+     vice-versa — flip a `conflict_detected` flag.
+   - On conflict: insert an extra "Did you mean *<opposite-leaning candidate>*?"
+     candidate at the top of the candidate panel.
+   - **Fail-safe stub**: if microphone permissions fail or whisper-tiny
+     latency blows out, fall back to a structured-conflict mode where the
+     UI exposes an "I said yes" / "I said no" button pair next to the cue;
+     that input drives the same logic.
+
+### Success criteria
+
+1. ✅ Force a delay (e.g. inject `time.sleep(7)` on the primary path) → BON-01
+   fallback triggers; UI shows `fallback` badge; total latency < 6 s on the
+   tier-2 path.
+2. ✅ BON-02: After accepting a `family`-bucket response, the next query
+   referencing the same topic shows that prior accepted-response tile in
+   "session-preferred" inspector subsection.
+3. ✅ BON-03: Hold gaze on the "Family" UI region for 2 s → next query
+   "Tell me about your week" retrieves family-bucket evidence even though
+   no keyword hint matches.
+4. ✅ BON-04 (or fail-safe): With audio toggle on, headshake + spoken "yes"
+   → top candidate becomes "Did you mean…?". With audio off but
+   structured-conflict mode on, clicking "I said yes" + headshake reproduces
+   the same effect.
+
+### Done when
+
+All 4 BON requirements pass quality bar; demo can show each one in the
+recorded video.
+
+---
+
+## Phase 4 — Evaluation Suite + NLI Faithfulness + Ablations
+
+**Window**: 2026-05-02 afternoon, ~4 hours.
+
+**Goal**: Reproducible eval that produces all numbers + plots that go into
+the paper, including the four ablation rows.
+
+### Requirements mapped (5)
+
+`EVAL-01, EVAL-02, EVAL-03, EVAL-04, EVAL-05`
+
+### Build order
+
+1. **NLI scorer** (45 min) — `pipeline/faithfulness.py`:
+   - Load `cross-encoder/nli-deberta-v3-small`.
+   - For each response, split into sentences, score each as
+     entailment/neutral/contradiction against `evidence_text + profile_text`.
+   - `faithfulness = (entailment + neutral) / total_sentences`.
+   - `hallucination_rate = contradiction / total_sentences`.
+
+2. **Eval harness** (45 min) — `eval/run_eval.py`:
+   - Loads 60 eval queries (20 per persona).
+   - For each: call `respond(...)` with **simulated cue** mode for
+     reproducibility; record intent prediction, top-3 evidence, response,
+     latency.
+   - Computes intent accuracy, P@3, bucket hit rate, NLI faithfulness,
+     hallucination rate, mean / P95 latency.
+   - Multimodal alignment: pre-defined 20-cue subset where the gold style
+     is known (e.g. thumbs_up → response should not start with negative
+     sentiment); rule-based check.
+
+3. **Ablations** (60 min) — `eval/ablations.py`:
+   - **A1**: TF-IDF (M2 baseline) vs dense MiniLM (Phase 3) on P@3.
+   - **A2**: dense + no-rerank vs dense + cross-encoder rerank on P@3 and faithfulness.
+   - **A3**: dense MiniLM vs dense bge-small-en-v1.5 on P@3.
+   - **A4**: entity-overlap faithfulness (M2) vs NLI faithfulness on the
+     same response set.
+   - Each ablation outputs one row to `outputs/ablations.json`.
+
+4. **Plots** (45 min) — `eval/plots.py`:
+   - `baseline_vs_phase3.png`: grouped bar chart, per-metric.
+   - `latency_cdf.png`: CDF of end-to-end latency, with P95 marker.
+   - `ablation_p3.png`: bar chart of P@3 across ablation conditions.
+   - `intent_per_class.png`: per-class accuracy stacked bar.
+
+5. **Results JSON** (15 min) — `outputs/phase3_results.json` matches the
+   shape of `Milestone2/outputs/baseline_results.json` plus new fields
+   (`hallucination_rate`, `multimodal_alignment`, embedding/rerank toggles).
+
+### Success criteria
+
+1. ✅ `python eval/run_eval.py` finishes within 10 minutes and produces
+   the JSON + 4 plots without errors.
+2. ✅ Phase 3 average intent accuracy ≥ 90% (vs baseline 73.3%).
+3. ✅ Phase 3 average P@3 strictly greater than baseline 28.9% (target ≥ 50%).
+4. ✅ NLI faithfulness numerically meaningful and reported with hallucination rate.
+5. ✅ All 4 ablation rows appear in `outputs/ablations.json` and as paper figures.
+
+### Done when
+
+The four plots open and look publication-ready; the JSON has every number
+the paper cites; the eval script is rerunnable from a clean clone.
+
+---
+
+## Phase 5 — Paper, Demo Video, Slides, Submission
+
+**Window**: 2026-05-03 (video due) → 2026-05-06 (paper + in-class).
+
+**Goal**: Submit demo video May 3; finalize ACL paper and slides for the
+May 6 submission and live in-class demo.
+
+### Requirements mapped (5)
+
+`DOC-01, DOC-02, DOC-03, DOC-04, DOC-05`
+
+### Build order
+
+1. **2026-05-02 evening — paper outline + figure pull-through** (60 min):
+   - `paper/main.tex` (ACL Anthology template).
+   - Sections: Introduction, Related Work, Data, System Architecture
+     (diagram), Experiments, Ablations, Error Analysis, Limitations,
+     Conclusion. Reuse Milestone 2 prose for unchanged sections.
+   - Drop in the 4 plots from Phase 4.
+
+2. **2026-05-03 morning — demo video record** (90 min, including retakes):
+   - 3–5 min screencast.
+   - Beat sheet: persona switch (15 s) → live cue detection thumbs-up +
+     headshake (30 s) → partner query → 3 candidates → click candidate →
+     prior bar updates (45 s) → evidence inspector + intent class (30 s) →
+     latency-fallback trigger (artificial delay) (30 s) → gaze hit on
+     Family tile (45 s) → conflict resolution (45 s) → quick metrics
+     overview (30 s).
+   - Save as `outputs/demo_video.mp4` and submit per course portal.
+
+3. **2026-05-04 — paper draft v1** (4 hours):
+   - Tighten ≤ 5 pages.
+   - Tables: baseline vs Phase 3, ablations.
+   - Lift architecture diagram from PROJECT.md / Milestone 2 with Phase 3
+     additions.
+
+4. **2026-05-05 — paper revision + slides + dry run** (4 hours):
+   - Paper polish, citation cleanup.
+   - Slide deck (~10 slides) at `outputs/slides.pptx`.
+   - Full demo dry-run on the laptop you'll bring May 6.
+   - Freeze `requirements.txt` with `pip freeze > requirements.lock.txt`.
+
+5. **2026-05-06 — submission + in-class demo**:
+   - Build `outputs/ProjectPhase3_<UBid>.zip`: `app.py`, `pipeline/`,
+     `perception/`, `eval/`, `data/`, `requirements.txt`,
+     `requirements.lock.txt`, `README.md`, `paper.pdf`, `slides.pptx`,
+     `chroma_db/` (pre-ingested).
+   - Submit via Piazza / course portal.
+   - Live in-class demo.
+
+### Success criteria
+
+1. ✅ `outputs/demo_video.mp4` submitted by 2026-05-03 23:59 ET.
+2. ✅ `paper.pdf` ≤ 5 pages, ACL format, compiles cleanly with no missing refs.
+3. ✅ `slides.pptx` has at least 8 slides covering problem, architecture,
+   key results, demo, lessons.
+4. ✅ Submission zip builds and the README's quickstart (`pip install -r requirements.txt && streamlit run app.py`) succeeds on a fresh shell.
+5. ✅ In-class demo runs without restart for at least 5 partner-query turns.
+
+### Done when
+
+All 5 DOC requirements pass quality bar; submission zip is uploaded.
+
+---
+
+## Cross-cutting checklist (run once, before video on May 3)
+
+- [ ] `.env.example` documents every required env var; real `.env` is in `.gitignore`.
+- [ ] `README.md` has: install, run, demo recipe, key file map, troubleshooting.
+- [ ] Smoke test green on a fresh shell.
+- [ ] No hard-coded API keys.
+- [ ] `chroma_db/` builds from scratch with `python -m pipeline.retrieval --ingest`.
+- [ ] Demo recipe rehearsed once on the demo laptop.
+
+---
+
+## Goal-backward verification
+
+Walking each Phase 3 deliverable backwards confirms the plan covers it:
+
+| Course-required outcome (P4 spec)          | Mapped to phase(s) | Mapped requirement(s)         |
+|--------------------------------------------|--------------------|-------------------------------|
+| Agentic intent decomposition               | P1                 | INT-01..04                    |
+| Multimodal input mapping                   | P2, P3             | CUE-01..06, BON-03            |
+| Contextual semantic bucketing              | P1                 | MEM-01..06                    |
+| Real-time retrieval + reranking            | P1                 | MEM-05, RAG-01..03            |
+| Training-free response generation          | P1                 | GEN-01..04                    |
+| Factual faithfulness (NLI)                 | P4                 | EVAL-01, EVAL-02              |
+| Communication efficiency (<6 s latency)    | P3                 | BON-01, EVAL-03               |
+| Perceived authenticity (Likert)            | P5 (live in-class) | EVAL-03 (alignment proxy)     |
+| Multimodal alignment                       | P4                 | EVAL-03                       |
+| Live demo system                           | P2, P5             | UI-01..08, DOC-04             |
+| Final paper (ACL ≤ 5 pages)                | P5                 | DOC-01, DOC-02                |
+| Submission zip                             | P5                 | DOC-05                        |
+| BONUS — bucket priors                      | P1 (carried)       | MEM-06                        |
+| BONUS — latency fallback                   | P3                 | BON-01                        |
+| BONUS — candidate-selection feedback       | P3                 | BON-02                        |
+| BONUS — gaze-based retrieval               | P3                 | BON-03                        |
+| BONUS — conflict resolution                | P3                 | BON-04                        |
+
+All course-required outcomes covered. ✓
+
+## Coverage by REQ
+
+(Filled into REQUIREMENTS.md §Traceability after this roadmap is committed.)
+
+| REQ-ID  | Phase |
+|---------|-------|
+| INT-01..04 | P1 |
+| MEM-01..06 | P1 |
+| RAG-01..03 | P1 |
+| GEN-01..04 | P1 |
+| CUE-01..06 | P2 |
+| UI-01..08  | P2 |
+| BON-01..04 | P3 |
+| EVAL-01..05| P4 |
+| DOC-01..05 | P5 |
+
+44 / 44 requirements mapped to a phase. ✓
