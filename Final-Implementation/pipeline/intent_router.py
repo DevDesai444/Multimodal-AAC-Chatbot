@@ -15,7 +15,9 @@ This module is built in two layers (see Phase 01 Plan 03):
 """
 from __future__ import annotations
 
+import json
 import logging
+import time
 from typing import Literal, TypedDict
 
 import numpy as np
@@ -23,6 +25,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
 from pipeline import config
+from pipeline.llm_client import chat_completion
 
 _logger = logging.getLogger("pipeline.intent_router")
 
@@ -148,3 +151,166 @@ def _classify_tfidf(query: str) -> tuple[IntentClass, float]:
     probs /= probs.sum()
     best_idx = int(probs.argmax())
     return classes[best_idx], float(probs[best_idx])
+
+
+# --- LLM CoT primary classifier ---
+
+_SYSTEM_PROMPT = """You are a routing classifier for an AAC chatbot. \
+Given a partner's utterance directed at the AAC user, decide which of three intent classes it belongs to.
+
+CLASSES:
+- personal: the partner is asking about a fact specific to the AAC user's life (family, medical, daily routine, preferences, social circle). Example: "What does Alex take for medication?"
+- contextual: the partner is referring to the immediately prior conversation ("repeat that", "what did we just talk about"). No new factual lookup is needed; the recent dialogue is the answer.
+- open-domain: a general-knowledge question with no personal grounding ("What is the capital of France?", "How does a BiPAP machine work?"). The AAC user's personal memory store has no answer; this should NOT trigger personal retrieval.
+
+Think step-by-step in 1-2 short sentences, then output STRICT JSON on the LAST line only:
+
+{"class": "personal" | "contextual" | "open-domain", "confidence": <float 0..1>, "reason": "<one short sentence>"}
+
+EXAMPLES:
+
+Q: What is Alex wife name?
+Reasoning: Asks for a personal family fact about the AAC user.
+{"class": "personal", "confidence": 0.97, "reason": "family fact about the user"}
+
+Q: What medication does Alex take?
+Reasoning: Personal medical detail.
+{"class": "personal", "confidence": 0.95, "reason": "personal medical fact"}
+
+Q: What show does Alex watch every evening?
+Reasoning: Personal daily-routine detail.
+{"class": "personal", "confidence": 0.95, "reason": "daily routine fact"}
+
+Q: Can you repeat that?
+Reasoning: Refers to the prior turn; no new lookup.
+{"class": "contextual", "confidence": 0.96, "reason": "refers to prior turn"}
+
+Q: What did we just talk about?
+Reasoning: Asks about conversation history.
+{"class": "contextual", "confidence": 0.95, "reason": "asks about recent dialogue"}
+
+Q: What were we discussing before?
+Reasoning: Same -- references conversation flow.
+{"class": "contextual", "confidence": 0.94, "reason": "references conversation flow"}
+
+Q: What is ALS?
+Reasoning: General medical knowledge, not personal.
+{"class": "open-domain", "confidence": 0.96, "reason": "general medical knowledge"}
+
+Q: How does a BiPAP machine work?
+Reasoning: General mechanism question.
+{"class": "open-domain", "confidence": 0.95, "reason": "general mechanism question"}
+
+Q: What is the capital of France?
+Reasoning: General knowledge, no personal grounding.
+{"class": "open-domain", "confidence": 0.99, "reason": "general knowledge"}
+
+Now classify the next query. Reasoning first, then JSON on the last line."""
+
+
+def _parse_router_json(raw: str) -> tuple[IntentClass, float, str] | None:
+    """Extract the last well-formed JSON object from `raw`.
+
+    Returns (class, confidence, reason) where class is in _VALID_CLASSES,
+    confidence is clamped to [0.0, 1.0], and reason is truncated to 200 chars.
+    Returns None if no balanced JSON block is found, no block parses, or no
+    parsed block has a recognised class value -- any of which forces fallback.
+    """
+    candidates: list[str] = []
+    depth = 0
+    start = -1
+    for i, ch in enumerate(raw):
+        if ch == "{":
+            if depth == 0:
+                start = i
+            depth += 1
+        elif ch == "}":
+            if depth > 0:
+                depth -= 1
+                if depth == 0 and start >= 0:
+                    candidates.append(raw[start : i + 1])
+                    start = -1
+    if not candidates:
+        return None
+    for blob in reversed(candidates):
+        try:
+            obj = json.loads(blob)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(obj, dict):
+            continue
+        cls = obj.get("class")
+        if cls not in _VALID_CLASSES:
+            continue
+        conf_raw = obj.get("confidence", 0.5)
+        try:
+            conf = float(conf_raw)
+        except (TypeError, ValueError):
+            conf = 0.5
+        conf = max(0.0, min(1.0, conf))
+        reason = str(obj.get("reason", ""))[:200]
+        return cls, conf, reason
+    return None
+
+
+def classify(
+    query: str,
+    *,
+    conversation_history: list[dict] | None = None,
+) -> IntentResult:
+    """Route a partner utterance to {personal, contextual, open-domain}.
+
+    Primary: Groq llama-3.1-8b-instant CoT prompt; output parsed as strict JSON.
+    Fallback: TF-IDF anchor router (M2 baseline). Triggered on:
+      - any exception from chat_completion (network, auth, timeout)
+      - JSON parse failure (no balanced object, or no recognised class label)
+      - returned `class` value not in {personal, contextual, open-domain}
+    Every fallback is logged at WARNING with the exception type / reason.
+
+    `conversation_history` is accepted for API compatibility with Plan 05's
+    orchestrator but is not currently consumed by the router prompt; Phase 2
+    contextual handling may wire it in.
+    """
+    del conversation_history  # reserved; see docstring.
+    t0 = time.perf_counter()
+
+    messages = [
+        {"role": "system", "content": _SYSTEM_PROMPT},
+        {"role": "user", "content": f"Q: {query}"},
+    ]
+    try:
+        text, _llm_latency, _pt, _ct = chat_completion(
+            messages=messages,
+            temperature=0.0,
+            max_tokens=200,
+            timeout_s=5.0,
+        )
+        parsed = _parse_router_json(text)
+        if parsed is None:
+            raise ValueError(
+                f"router LLM returned no parseable JSON: {text[:200]!r}"
+            )
+        cls, conf, reason = parsed
+        latency_ms = int((time.perf_counter() - t0) * 1000)
+        return IntentResult(
+            intent_class=cls,
+            confidence=conf,
+            fallback_used=False,
+            latency_ms=latency_ms,
+            reason=reason,
+        )
+    except Exception as e:  # noqa: BLE001 - any failure must fall back
+        _logger.warning(
+            "intent_router: falling back to TF-IDF (%s: %s)",
+            type(e).__name__,
+            e,
+        )
+        cls, conf = _classify_tfidf(query)
+        latency_ms = int((time.perf_counter() - t0) * 1000)
+        return IntentResult(
+            intent_class=cls,
+            confidence=conf,
+            fallback_used=True,
+            latency_ms=latency_ms,
+            reason="tfidf-fallback",
+        )
