@@ -98,6 +98,14 @@ Final-Implementation/
 All 16 mapped requirements pass their quality bar (REQUIREMENTS.md §Quality Bar);
 smoke test green; an ad-hoc CLI like `python -c "from pipeline import respond; print(respond('aac_user_01', 'What time is your therapy?', 'thumbs_up'))"` returns the expected shape.
 
+### Plans (5 plans, 3 waves)
+
+- [ ] 01-01-PLAN.md — Scaffold (requirements.txt, .env.example, data/ mirror, pipeline/{__init__.py, config.py, types.py, data_loader.py, llm_client.py}). Wave 1.
+- [ ] 01-02-PLAN.md — Retrieval + rerank + priors (pipeline/{retrieval.py, reranker.py, bucket_priors.py}). Closes MEM-01..06, RAG-01..03. Wave 2.
+- [ ] 01-03-PLAN.md — Intent router (pipeline/intent_router.py). Closes INT-01..04. Wave 2.
+- [ ] 01-04-PLAN.md — Prompt composer + cue resolver + 3-candidate generation (pipeline/{cue_resolver.py, prompt_composer.py, generation.py}). Closes GEN-01..04. Wave 2.
+- [ ] 01-05-PLAN.md — Orchestrator + smoke test (pipeline/orchestrator.py, tests/test_pipeline_smoke.py, conftest.py). Wires all 16 reqs end-to-end. Wave 3.
+
 ---
 
 ## Phase 2 — Multimodal Perception + Streamlit Demo
