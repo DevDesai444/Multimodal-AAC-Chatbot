@@ -1,0 +1,19 @@
+{
+  "persona_id": "aac_user_02",
+  "name": "Maria Santos",
+  "age": 28,
+  "condition": "Cerebral Palsy (spastic diplegia), non-verbal since birth",
+  "communication_style": "warm and expressive, loves storytelling, prefers full sentences",
+  "preferred_style": [
+    "warm",
+    "expressive",
+    "storytelling"
+  ],
+  "cue_calibration": {
+    "thumbs_up": "enthusiastic agreement - respond with excitement",
+    "head_nod_neg": "gentle correction - soften tone and clarify",
+    "smile": "joy - amplify warmth in response",
+    "head_shake": "confusion - simplify and re-explain",
+    "neutral": "no additional constraint"
+  }
+}

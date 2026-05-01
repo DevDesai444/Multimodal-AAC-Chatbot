@@ -1,0 +1,383 @@
+{
+  "aac_user_01": [
+    {
+      "bucket": "family",
+      "text": "Alex's wife is Sam. They married in 2015. Sam works as a nurse at OHSU.",
+      "id": "p1_fam_001"
+    },
+    {
+      "bucket": "family",
+      "text": "Alex has a daughter named Lily, age 6. Lily loves dinosaurs and drawing.",
+      "id": "p1_fam_002"
+    },
+    {
+      "bucket": "family",
+      "text": "Alex's dog is called Biscuit, a golden retriever. Biscuit sleeps next to Alex's wheelchair.",
+      "id": "p1_fam_003"
+    },
+    {
+      "bucket": "family",
+      "text": "Alex's parents live in Seattle. His mother calls every Sunday evening.",
+      "id": "p1_fam_004"
+    },
+    {
+      "bucket": "family",
+      "text": "Alex's brother Mike visits every other weekend and they watch NFL games together.",
+      "id": "p1_fam_005"
+    },
+    {
+      "bucket": "medical",
+      "text": "Alex takes Riluzole 50mg twice daily for ALS symptom management.",
+      "id": "p1_med_001"
+    },
+    {
+      "bucket": "medical",
+      "text": "Alex has a PEG feeding tube since March 2023. Tube feeds at 8am, 1pm, and 6pm.",
+      "id": "p1_med_002"
+    },
+    {
+      "bucket": "medical",
+      "text": "Alex uses a BiPAP ventilator at night. Settings: IPAP 14, EPAP 8.",
+      "id": "p1_med_003"
+    },
+    {
+      "bucket": "medical",
+      "text": "Alex's neurologist is Dr. Rivera at OHSU ALS Clinic. Next appointment: May 10.",
+      "id": "p1_med_004"
+    },
+    {
+      "bucket": "medical",
+      "text": "Alex does not want invasive ventilation. This is in his advance directive.",
+      "id": "p1_med_005"
+    },
+    {
+      "bucket": "daily_routine",
+      "text": "Alex wakes at 7am. Sam helps with morning hygiene. Breakfast tube feed at 8am.",
+      "id": "p1_daily_001"
+    },
+    {
+      "bucket": "daily_routine",
+      "text": "Alex spends 10am-12pm browsing tech news and Reddit on his computer.",
+      "id": "p1_daily_002"
+    },
+    {
+      "bucket": "daily_routine",
+      "text": "Alex watches Jeopardy every weekday at 7pm. This is non-negotiable.",
+      "id": "p1_daily_003"
+    },
+    {
+      "bucket": "daily_routine",
+      "text": "Alex's caregiver Marcus arrives at 9am on weekdays for physical therapy.",
+      "id": "p1_daily_004"
+    },
+    {
+      "bucket": "daily_routine",
+      "text": "Alex prefers lights off by 10pm. Sam reads to him before sleep.",
+      "id": "p1_daily_005"
+    },
+    {
+      "bucket": "preferences",
+      "text": "Alex loves 80s rock music. Favorite bands: The Police, Talking Heads, REM.",
+      "id": "p1_pref_001"
+    },
+    {
+      "bucket": "preferences",
+      "text": "Alex's favorite TV show is The Wire. He has watched it four times.",
+      "id": "p1_pref_002"
+    },
+    {
+      "bucket": "preferences",
+      "text": "Alex was a Python developer for 10 years. Still follows open source on GitHub.",
+      "id": "p1_pref_003"
+    },
+    {
+      "bucket": "preferences",
+      "text": "Alex prefers short, direct responses. Dislikes being spoken to like a patient.",
+      "id": "p1_pref_004"
+    },
+    {
+      "bucket": "preferences",
+      "text": "Alex's favorite food was spicy Thai food. He misses eating solid food.",
+      "id": "p1_pref_005"
+    },
+    {
+      "bucket": "social",
+      "text": "Alex's best friend is Jordan. Jordan visits monthly and brings craft beer.",
+      "id": "p1_soc_001"
+    },
+    {
+      "bucket": "social",
+      "text": "Alex is in an online ALS support forum. Username: glitch_wizard.",
+      "id": "p1_soc_002"
+    },
+    {
+      "bucket": "social",
+      "text": "Alex and Sam have date nights every Friday watching a movie after Lily sleeps.",
+      "id": "p1_soc_003"
+    },
+    {
+      "bucket": "social",
+      "text": "Alex dislikes pity. He prefers people treat him normally and make jokes.",
+      "id": "p1_soc_004"
+    },
+    {
+      "bucket": "social",
+      "text": "Alex mentors two junior developers remotely by email. Very meaningful to him.",
+      "id": "p1_soc_005"
+    }
+  ],
+  "aac_user_02": [
+    {
+      "bucket": "family",
+      "text": "Maria's mother is Rosa. Rosa is Maria's primary caregiver and best friend.",
+      "id": "p2_fam_001"
+    },
+    {
+      "bucket": "family",
+      "text": "Maria has a younger brother Carlos, age 22. Carlos is studying nursing.",
+      "id": "p2_fam_002"
+    },
+    {
+      "bucket": "family",
+      "text": "Maria's cat is named Luna. Luna sleeps on Maria's lap during AAC sessions.",
+      "id": "p2_fam_003"
+    },
+    {
+      "bucket": "family",
+      "text": "Maria's father passed away in 2018. She speaks of him warmly and often.",
+      "id": "p2_fam_004"
+    },
+    {
+      "bucket": "family",
+      "text": "Maria's grandmother visits every Sunday for lunch. Maria loves these visits.",
+      "id": "p2_fam_005"
+    },
+    {
+      "bucket": "medical",
+      "text": "Maria has spasticity managed with Baclofen 20mg three times daily.",
+      "id": "p2_med_001"
+    },
+    {
+      "bucket": "medical",
+      "text": "Maria attends physiotherapy every Tuesday and Thursday at City Rehab Center.",
+      "id": "p2_med_002"
+    },
+    {
+      "bucket": "medical",
+      "text": "Maria uses a power wheelchair with head switch control.",
+      "id": "p2_med_003"
+    },
+    {
+      "bucket": "medical",
+      "text": "Maria's speech therapist is Dr. Patel. Sessions every Wednesday at 10am.",
+      "id": "p2_med_004"
+    },
+    {
+      "bucket": "medical",
+      "text": "Maria has no pain issues currently. She reports feeling healthy and strong.",
+      "id": "p2_med_005"
+    },
+    {
+      "bucket": "daily_routine",
+      "text": "Maria wakes at 8am. Rosa helps with morning routine. Breakfast at 9am.",
+      "id": "p2_daily_001"
+    },
+    {
+      "bucket": "daily_routine",
+      "text": "Maria spends afternoons painting with adaptive brushes. Art is her passion.",
+      "id": "p2_daily_002"
+    },
+    {
+      "bucket": "daily_routine",
+      "text": "Maria watches telenovelas at 6pm every evening with Rosa.",
+      "id": "p2_daily_003"
+    },
+    {
+      "bucket": "daily_routine",
+      "text": "Maria attends a weekly online book club on Friday evenings.",
+      "id": "p2_daily_004"
+    },
+    {
+      "bucket": "daily_routine",
+      "text": "Maria goes to bed at 10:30pm. She listens to audiobooks to fall asleep.",
+      "id": "p2_daily_005"
+    },
+    {
+      "bucket": "preferences",
+      "text": "Maria loves magical realism novels. Favorite: One Hundred Years of Solitude.",
+      "id": "p2_pref_001"
+    },
+    {
+      "bucket": "preferences",
+      "text": "Maria enjoys painting landscapes in watercolor. Work exhibited locally.",
+      "id": "p2_pref_002"
+    },
+    {
+      "bucket": "preferences",
+      "text": "Maria loves Brazilian music, especially bossa nova. Favorite: Elis Regina.",
+      "id": "p2_pref_003"
+    },
+    {
+      "bucket": "preferences",
+      "text": "Maria prefers warm, story-like responses over bullet points.",
+      "id": "p2_pref_004"
+    },
+    {
+      "bucket": "preferences",
+      "text": "Maria's favorite food is Rosa's homemade feijoada, served every Sunday.",
+      "id": "p2_pref_005"
+    },
+    {
+      "bucket": "social",
+      "text": "Maria's closest friend is Yuki, met through an online disability arts community.",
+      "id": "p2_soc_001"
+    },
+    {
+      "bucket": "social",
+      "text": "Maria volunteers for a disability advocacy group, helping new AAC users.",
+      "id": "p2_soc_002"
+    },
+    {
+      "bucket": "social",
+      "text": "Maria shares artwork on social media. Has 3000 Instagram followers.",
+      "id": "p2_soc_003"
+    },
+    {
+      "bucket": "social",
+      "text": "Maria dislikes when people finish her sentences. She wants to be heard fully.",
+      "id": "p2_soc_004"
+    },
+    {
+      "bucket": "social",
+      "text": "Maria is writing a memoir about life as an AAC user. Three chapters done.",
+      "id": "p2_soc_005"
+    }
+  ],
+  "aac_user_03": [
+    {
+      "bucket": "family",
+      "text": "Jamie's mother is Dr. Sarah Park, a university professor of biology.",
+      "id": "p3_fam_001"
+    },
+    {
+      "bucket": "family",
+      "text": "Jamie's father is Tom Park. Tom is a software engineer who works from home.",
+      "id": "p3_fam_002"
+    },
+    {
+      "bucket": "family",
+      "text": "Jamie has a pet tortoise named Pi. Pi is 7 years old and lives in Jamie's room.",
+      "id": "p3_fam_003"
+    },
+    {
+      "bucket": "family",
+      "text": "Jamie's sister Amy is 24 and lives in New York. They video call every Saturday.",
+      "id": "p3_fam_004"
+    },
+    {
+      "bucket": "family",
+      "text": "Jamie prefers family interactions that are scheduled and predictable.",
+      "id": "p3_fam_005"
+    },
+    {
+      "bucket": "medical",
+      "text": "Jamie takes Aripiprazole 5mg daily for mood regulation, prescribed by Dr. Lee.",
+      "id": "p3_med_001"
+    },
+    {
+      "bucket": "medical",
+      "text": "Jamie attends ABA therapy on Monday and Wednesday mornings at 9am.",
+      "id": "p3_med_002"
+    },
+    {
+      "bucket": "medical",
+      "text": "Jamie has sensory sensitivities: cannot tolerate loud noises or scratchy textures.",
+      "id": "p3_med_003"
+    },
+    {
+      "bucket": "medical",
+      "text": "Jamie's occupational therapist is Ms. Chen. Monthly appointments on first Friday.",
+      "id": "p3_med_004"
+    },
+    {
+      "bucket": "medical",
+      "text": "Jamie uses noise-cancelling headphones in public to manage sensory overload.",
+      "id": "p3_med_005"
+    },
+    {
+      "bucket": "daily_routine",
+      "text": "Jamie wakes at exactly 7:15am. Breakfast must be at 7:45am, same foods each day.",
+      "id": "p3_daily_001"
+    },
+    {
+      "bucket": "daily_routine",
+      "text": "Jamie spends 2-4pm working on a personal database of all known dinosaur species.",
+      "id": "p3_daily_002"
+    },
+    {
+      "bucket": "daily_routine",
+      "text": "Jamie watches exactly one documentary per evening, always science or nature.",
+      "id": "p3_daily_003"
+    },
+    {
+      "bucket": "daily_routine",
+      "text": "Jamie attends a community college programming class on Tuesday and Thursday.",
+      "id": "p3_daily_004"
+    },
+    {
+      "bucket": "daily_routine",
+      "text": "Jamie needs 20 minutes of alone time after any social interaction to decompress.",
+      "id": "p3_daily_005"
+    },
+    {
+      "bucket": "preferences",
+      "text": "Jamie's special interest is paleontology, specifically Cretaceous period dinosaurs.",
+      "id": "p3_pref_001"
+    },
+    {
+      "bucket": "preferences",
+      "text": "Jamie loves Python programming. Built a personal dinosaur taxonomy database.",
+      "id": "p3_pref_002"
+    },
+    {
+      "bucket": "preferences",
+      "text": "Jamie prefers factual, precise language. Metaphors and sarcasm cause confusion.",
+      "id": "p3_pref_003"
+    },
+    {
+      "bucket": "preferences",
+      "text": "Jamie's favorite food is plain buttered pasta, eaten at the same time daily.",
+      "id": "p3_pref_004"
+    },
+    {
+      "bucket": "preferences",
+      "text": "Jamie dislikes surprises and unexpected schedule changes. Needs 48-hour notice.",
+      "id": "p3_pref_005"
+    },
+    {
+      "bucket": "social",
+      "text": "Jamie has one close friend Sam, met at programming club. They code together weekly.",
+      "id": "p3_soc_001"
+    },
+    {
+      "bucket": "social",
+      "text": "Jamie is in an online paleontology forum. Username: cretaceousfan.",
+      "id": "p3_soc_002"
+    },
+    {
+      "bucket": "social",
+      "text": "Jamie prefers written communication. Email and text are most comfortable.",
+      "id": "p3_soc_003"
+    },
+    {
+      "bucket": "social",
+      "text": "Jamie dislikes small talk. Prefers conversations about facts and specific topics.",
+      "id": "p3_soc_004"
+    },
+    {
+      "bucket": "social",
+      "text": "Jamie is learning to initiate greetings independently as a goal for this year.",
+      "id": "p3_soc_005"
+    }
+  ]
+}

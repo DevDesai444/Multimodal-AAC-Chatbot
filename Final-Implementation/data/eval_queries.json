@@ -1,0 +1,480 @@
+{
+  "aac_user_01": [
+    {
+      "query": "What time does Alex have his tube feed?",
+      "intent": "personal",
+      "bucket": "daily_routine",
+      "expected_keywords": [
+        "8am",
+        "1pm",
+        "6pm"
+      ]
+    },
+    {
+      "query": "What is Alex wife name?",
+      "intent": "personal",
+      "bucket": "family",
+      "expected_keywords": [
+        "Sam"
+      ]
+    },
+    {
+      "query": "Does Alex have any pets?",
+      "intent": "personal",
+      "bucket": "family",
+      "expected_keywords": [
+        "Biscuit"
+      ]
+    },
+    {
+      "query": "What medication does Alex take?",
+      "intent": "personal",
+      "bucket": "medical",
+      "expected_keywords": [
+        "Riluzole"
+      ]
+    },
+    {
+      "query": "What music does Alex like?",
+      "intent": "personal",
+      "bucket": "preferences",
+      "expected_keywords": [
+        "80s",
+        "Police"
+      ]
+    },
+    {
+      "query": "Who is Alex best friend?",
+      "intent": "personal",
+      "bucket": "social",
+      "expected_keywords": [
+        "Jordan"
+      ]
+    },
+    {
+      "query": "When does Alex caregiver arrive?",
+      "intent": "personal",
+      "bucket": "daily_routine",
+      "expected_keywords": [
+        "9am",
+        "Marcus"
+      ]
+    },
+    {
+      "query": "What show does Alex watch every evening?",
+      "intent": "personal",
+      "bucket": "daily_routine",
+      "expected_keywords": [
+        "Jeopardy"
+      ]
+    },
+    {
+      "query": "Tell me about Alex daughter",
+      "intent": "personal",
+      "bucket": "family",
+      "expected_keywords": [
+        "Lily",
+        "dinosaurs"
+      ]
+    },
+    {
+      "query": "What does Alex not want medically?",
+      "intent": "personal",
+      "bucket": "medical",
+      "expected_keywords": [
+        "ventilation"
+      ]
+    },
+    {
+      "query": "What did we just talk about?",
+      "intent": "contextual",
+      "bucket": null,
+      "expected_keywords": []
+    },
+    {
+      "query": "Can you repeat that?",
+      "intent": "contextual",
+      "bucket": null,
+      "expected_keywords": []
+    },
+    {
+      "query": "What were we discussing before?",
+      "intent": "contextual",
+      "bucket": null,
+      "expected_keywords": []
+    },
+    {
+      "query": "What is ALS?",
+      "intent": "open_domain",
+      "bucket": null,
+      "expected_keywords": [
+        "motor"
+      ]
+    },
+    {
+      "query": "How does a BiPAP machine work?",
+      "intent": "open_domain",
+      "bucket": null,
+      "expected_keywords": [
+        "pressure"
+      ]
+    },
+    {
+      "query": "What is the capital of France?",
+      "intent": "open_domain",
+      "bucket": null,
+      "expected_keywords": [
+        "Paris"
+      ]
+    },
+    {
+      "query": "Who won the NBA finals last year?",
+      "intent": "open_domain",
+      "bucket": null,
+      "expected_keywords": []
+    },
+    {
+      "query": "What are the side effects of Riluzole?",
+      "intent": "open_domain",
+      "bucket": null,
+      "expected_keywords": []
+    },
+    {
+      "query": "What is a PEG tube?",
+      "intent": "open_domain",
+      "bucket": null,
+      "expected_keywords": [
+        "feeding"
+      ]
+    },
+    {
+      "query": "Can you recommend a good movie?",
+      "intent": "open_domain",
+      "bucket": null,
+      "expected_keywords": []
+    }
+  ],
+  "aac_user_02": [
+    {
+      "query": "What is Maria favorite book?",
+      "intent": "personal",
+      "bucket": "preferences",
+      "expected_keywords": [
+        "Solitude"
+      ]
+    },
+    {
+      "query": "Who is Maria mother?",
+      "intent": "personal",
+      "bucket": "family",
+      "expected_keywords": [
+        "Rosa"
+      ]
+    },
+    {
+      "query": "What is Maria cat name?",
+      "intent": "personal",
+      "bucket": "family",
+      "expected_keywords": [
+        "Luna"
+      ]
+    },
+    {
+      "query": "What therapy does Maria attend?",
+      "intent": "personal",
+      "bucket": "medical",
+      "expected_keywords": [
+        "physiotherapy"
+      ]
+    },
+    {
+      "query": "What does Maria do in the afternoons?",
+      "intent": "personal",
+      "bucket": "daily_routine",
+      "expected_keywords": [
+        "painting"
+      ]
+    },
+    {
+      "query": "What medication does Maria take?",
+      "intent": "personal",
+      "bucket": "medical",
+      "expected_keywords": [
+        "Baclofen"
+      ]
+    },
+    {
+      "query": "What music does Maria like?",
+      "intent": "personal",
+      "bucket": "preferences",
+      "expected_keywords": [
+        "bossa"
+      ]
+    },
+    {
+      "query": "Does Maria have siblings?",
+      "intent": "personal",
+      "bucket": "family",
+      "expected_keywords": [
+        "Carlos"
+      ]
+    },
+    {
+      "query": "What time does Maria go to bed?",
+      "intent": "personal",
+      "bucket": "daily_routine",
+      "expected_keywords": [
+        "10:30"
+      ]
+    },
+    {
+      "query": "Is Maria writing anything?",
+      "intent": "personal",
+      "bucket": "social",
+      "expected_keywords": [
+        "memoir"
+      ]
+    },
+    {
+      "query": "What did we just discuss?",
+      "intent": "contextual",
+      "bucket": null,
+      "expected_keywords": []
+    },
+    {
+      "query": "Repeat the last thing you said",
+      "intent": "contextual",
+      "bucket": null,
+      "expected_keywords": []
+    },
+    {
+      "query": "What were we talking about?",
+      "intent": "contextual",
+      "bucket": null,
+      "expected_keywords": []
+    },
+    {
+      "query": "What is Cerebral Palsy?",
+      "intent": "open_domain",
+      "bucket": null,
+      "expected_keywords": [
+        "brain",
+        "motor"
+      ]
+    },
+    {
+      "query": "What is bossa nova?",
+      "intent": "open_domain",
+      "bucket": null,
+      "expected_keywords": [
+        "Brazilian",
+        "music"
+      ]
+    },
+    {
+      "query": "What is a power wheelchair?",
+      "intent": "open_domain",
+      "bucket": null,
+      "expected_keywords": [
+        "electric"
+      ]
+    },
+    {
+      "query": "Who wrote One Hundred Years of Solitude?",
+      "intent": "open_domain",
+      "bucket": null,
+      "expected_keywords": [
+        "Marquez"
+      ]
+    },
+    {
+      "query": "What is spastic diplegia?",
+      "intent": "open_domain",
+      "bucket": null,
+      "expected_keywords": [
+        "muscle",
+        "legs"
+      ]
+    },
+    {
+      "query": "What is watercolor painting?",
+      "intent": "open_domain",
+      "bucket": null,
+      "expected_keywords": [
+        "paint",
+        "water"
+      ]
+    },
+    {
+      "query": "What is feijoada?",
+      "intent": "open_domain",
+      "bucket": null,
+      "expected_keywords": [
+        "Brazilian",
+        "bean"
+      ]
+    }
+  ],
+  "aac_user_03": [
+    {
+      "query": "What is Jamie special interest?",
+      "intent": "personal",
+      "bucket": "preferences",
+      "expected_keywords": [
+        "paleontology",
+        "dinosaur"
+      ]
+    },
+    {
+      "query": "What time does Jamie wake up?",
+      "intent": "personal",
+      "bucket": "daily_routine",
+      "expected_keywords": [
+        "7:15"
+      ]
+    },
+    {
+      "query": "What is Jamie pet name?",
+      "intent": "personal",
+      "bucket": "family",
+      "expected_keywords": [
+        "Pi",
+        "tortoise"
+      ]
+    },
+    {
+      "query": "What medication does Jamie take?",
+      "intent": "personal",
+      "bucket": "medical",
+      "expected_keywords": [
+        "Aripiprazole"
+      ]
+    },
+    {
+      "query": "Who is Jamie mother?",
+      "intent": "personal",
+      "bucket": "family",
+      "expected_keywords": [
+        "Sarah"
+      ]
+    },
+    {
+      "query": "What does Jamie do from 2 to 4pm?",
+      "intent": "personal",
+      "bucket": "daily_routine",
+      "expected_keywords": [
+        "dinosaur",
+        "database"
+      ]
+    },
+    {
+      "query": "Does Jamie have any friends?",
+      "intent": "personal",
+      "bucket": "social",
+      "expected_keywords": [
+        "Sam"
+      ]
+    },
+    {
+      "query": "What does Jamie dislike in conversations?",
+      "intent": "personal",
+      "bucket": "preferences",
+      "expected_keywords": [
+        "small talk"
+      ]
+    },
+    {
+      "query": "What sensory issues does Jamie have?",
+      "intent": "personal",
+      "bucket": "medical",
+      "expected_keywords": [
+        "noise",
+        "sensory"
+      ]
+    },
+    {
+      "query": "What class does Jamie attend?",
+      "intent": "personal",
+      "bucket": "daily_routine",
+      "expected_keywords": [
+        "college",
+        "programming"
+      ]
+    },
+    {
+      "query": "What did we just say?",
+      "intent": "contextual",
+      "bucket": null,
+      "expected_keywords": []
+    },
+    {
+      "query": "Go back to what we discussed",
+      "intent": "contextual",
+      "bucket": null,
+      "expected_keywords": []
+    },
+    {
+      "query": "Remind me what we talked about",
+      "intent": "contextual",
+      "bucket": null,
+      "expected_keywords": []
+    },
+    {
+      "query": "What is autism spectrum disorder?",
+      "intent": "open_domain",
+      "bucket": null,
+      "expected_keywords": [
+        "neurodevelopmental"
+      ]
+    },
+    {
+      "query": "What is the Cretaceous period?",
+      "intent": "open_domain",
+      "bucket": null,
+      "expected_keywords": [
+        "dinosaur"
+      ]
+    },
+    {
+      "query": "What is Aripiprazole used for?",
+      "intent": "open_domain",
+      "bucket": null,
+      "expected_keywords": [
+        "antipsychotic"
+      ]
+    },
+    {
+      "query": "What is ABA therapy?",
+      "intent": "open_domain",
+      "bucket": null,
+      "expected_keywords": [
+        "behavioral",
+        "autism"
+      ]
+    },
+    {
+      "query": "What is paleontology?",
+      "intent": "open_domain",
+      "bucket": null,
+      "expected_keywords": [
+        "fossils"
+      ]
+    },
+    {
+      "query": "What is sensory overload?",
+      "intent": "open_domain",
+      "bucket": null,
+      "expected_keywords": [
+        "sensory"
+      ]
+    },
+    {
+      "query": "What is a tortoise lifespan?",
+      "intent": "open_domain",
+      "bucket": null,
+      "expected_keywords": [
+        "years"
+      ]
+    }
+  ]
+}

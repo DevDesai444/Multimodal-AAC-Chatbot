@@ -1,0 +1,19 @@
+{
+  "persona_id": "aac_user_01",
+  "name": "Alex Carter",
+  "age": 34,
+  "condition": "ALS (Amyotrophic Lateral Sclerosis), diagnosed 2021",
+  "communication_style": "short and humorous, uses sarcasm, dislikes being spoken to like a patient",
+  "preferred_style": [
+    "short",
+    "humorous",
+    "direct"
+  ],
+  "cue_calibration": {
+    "thumbs_up": "affirmative - boost positive tone",
+    "head_nod_neg": "disagreement - express mild pushback",
+    "smile": "happy - keep it light",
+    "head_shake": "no - politely decline or correct",
+    "neutral": "no additional constraint"
+  }
+}
