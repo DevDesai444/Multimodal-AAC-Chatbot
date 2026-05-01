@@ -15,13 +15,13 @@
 
 ## Current Phase
 
-| Phase | Name                           | Status      | Notes                                        |
-|-------|--------------------------------|-------------|----------------------------------------------|
-| P1    | Pipeline Core                  | not started | Run `/gsd-plan-phase 1` to begin             |
-| P2    | Multimodal + Streamlit Demo    | not started |                                              |
-| P3    | Bonus Features                 | not started |                                              |
-| P4    | Evaluation + Ablations         | not started |                                              |
-| P5    | Paper + Video + Submission     | not started |                                              |
+| Phase | Name                           | Status      | Notes                                                                               |
+|-------|--------------------------------|-------------|-------------------------------------------------------------------------------------|
+| P1    | Pipeline Core                  | complete    | 5 plans, 17 commits, 16/16 reqs closed; smoke 6 passed / 3 skipped (network) in 22s |
+| P2    | Multimodal + Streamlit Demo    | not started | Run `/gsd-plan-phase 2` to begin                                                    |
+| P3    | Bonus Features                 | not started |                                                                                     |
+| P4    | Evaluation + Ablations         | not started |                                                                                     |
+| P5    | Paper + Video + Submission     | not started |                                                                                     |
 
 ## Carried Forward (validated baseline)
 
@@ -52,10 +52,22 @@ From `Milestone2/AAC_Milestone2_Baseline.ipynb` and `milestone2_devchira_v1.pdf`
   - Pin exact `groq` SDK and `chromadb` versions in `requirements.txt` (resolve at scaffold time).
   - Confirm whisper-tiny audio capture works under the demo OS (resolve at BON-04 time; structured-conflict fallback exists).
 
+## Phase 1 outcomes (2026-05-01)
+
+- All 16 Phase 1 requirements closed: INT-01..04, MEM-01..06, RAG-01..03, GEN-01..04.
+- `from pipeline import respond` is the public entry point; smoke suite green offline.
+- Bucket-hit rate (retrieval+rerank, 30 personal queries): **27/30 = 90.0%** (>= 80% gate).
+- Warm-state P95 latency: **236 ms** (offline path, generation stubbed) -- well under the 6 s ceiling.
+- TF-IDF fallback router accuracy on the 60-query eval set: 51.7% (LLM router needed for INT-02 90% target -- exercised in Phase 4).
+- See `.planning/phases/01-pipeline-core/01-SUMMARY.md` for the phase-level rollup and per-plan SUMMARYs.
+
 ## Next Action
 
-Run `/gsd-plan-phase 1` to generate detailed PLAN.md for Phase 1 (Pipeline Core).
-The plan stub in ROADMAP.md §Phase 1 is the input.
+Run `/gsd-plan-phase 2` to generate detailed PLAN.md for Phase 2
+(Multimodal + Streamlit Demo). Phase 2 covers MediaPipe live perception
+(CUE-01..06) and the Streamlit demo app (UI-01..08), 14 requirements total.
+Phase 1's `respond()` is consumed verbatim; Phase 2 adds the live cue
+pipeline and the UI shell.
 
 ---
-*Last updated: 2026-05-01 after `/gsd-new-project` completion.*
+*Last updated: 2026-05-01 after Phase 1 completion (Plan 01-05 / Wave 3).*
