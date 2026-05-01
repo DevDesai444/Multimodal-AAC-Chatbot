@@ -1,0 +1,161 @@
+"""Phase 1 top-level orchestrator. Single entry point: respond(...).
+
+Pipeline:
+    1. Resolve cue -> constraint string (cue_resolver).
+    2. Classify intent (intent_router.classify): {personal, contextual, open-domain}.
+    3. If open-domain: skip retrieval entirely (INT-04). evidence=[]; no_evidence=True.
+       Else: retrieval.search(K=5) -> reranker.rerank(top_n=3) -> maybe set no_evidence.
+    4. Compose prompt (prompt_composer.compose_prompt) with profile + cue + evidence
+       + history + query.
+    5. Generate 3 candidates (generation.generate_three_candidates).
+    6. Assemble and return a RespondResult dict.
+
+Process-wide bucket priors (`_PRIORS`) persist across multiple respond() calls in
+the same Python process. Phase 2 UI / Phase 3 BON-02 consume them via
+accept_feedback / reject_feedback / reset_priors / snapshot_priors.
+"""
+from __future__ import annotations
+
+import time
+from typing import Optional
+
+from pipeline import config
+from pipeline.bucket_priors import BucketPriors
+from pipeline.cue_resolver import resolve_cue
+from pipeline.data_loader import load_profile
+from pipeline.generation import generate_three_candidates
+from pipeline.intent_router import classify
+from pipeline.prompt_composer import compose_prompt
+from pipeline.reranker import rerank
+from pipeline.retrieval import search
+from pipeline.types import EvidenceItem, RespondResult
+
+# Process-wide priors store. Exposed via the four feedback helpers below so a
+# Phase 2 Streamlit session or a Phase 3 BON-02 candidate-selection booster can
+# reach in without importing the private name.
+_PRIORS = BucketPriors()
+
+
+def accept_feedback(persona_id: str, bucket: str) -> float:
+    """User accepted a candidate from `bucket`; bump prior. Returns new value."""
+    return _PRIORS.accept(persona_id, bucket)
+
+
+def reject_feedback(persona_id: str, bucket: str) -> float:
+    """User dismissed a `bucket` candidate; decay prior. Returns new value."""
+    return _PRIORS.reject(persona_id, bucket)
+
+
+def reset_priors(persona_id: Optional[str] = None) -> None:
+    """Clear priors. With no persona_id, full reset; else just that persona."""
+    _PRIORS.reset(persona_id)
+
+
+def snapshot_priors(persona_id: str) -> dict[str, float]:
+    """All 5 buckets' priors for a persona (defaults unread to init=1.0)."""
+    return _PRIORS.snapshot(persona_id)
+
+
+def respond(
+    persona_id: str,
+    partner_utterance: str,
+    cue_event: str,
+    conversation_history: Optional[list[dict]] = None,
+) -> RespondResult:
+    """Single end-to-end Phase 1 entry point.
+
+    Args:
+        persona_id: one of config.PERSONA_IDS.
+        partner_utterance: the partner's spoken/typed query.
+        cue_event: stub cue label (e.g. 'thumbs_up'); resolved against the
+            persona profile's cue_calibration.
+        conversation_history: list of {'role': 'partner'|'user', 'text': str}
+            turns, oldest-first. Last CONV_WINDOW=4 are passed to the composer.
+
+    Returns:
+        RespondResult dict with all 9 keys (see pipeline/types.py).
+    """
+    if persona_id not in config.PERSONA_IDS:
+        raise ValueError(
+            f"Unknown persona_id: {persona_id}. Expected one of {config.PERSONA_IDS}"
+        )
+
+    t_total = time.perf_counter()
+
+    # 1. Cue
+    profile = load_profile(persona_id)
+    cue_constraint = resolve_cue(profile, cue_event)
+
+    # 2. Intent
+    intent = classify(partner_utterance, conversation_history=conversation_history)
+    intent_class = intent["intent_class"]
+    intent_confidence = intent["confidence"]
+    intent_fallback = intent["fallback_used"]
+    router_ms = intent["latency_ms"]
+
+    # 3. Retrieval (skipped for open-domain)
+    evidence: list[EvidenceItem] = []
+    retrieve_ms = 0
+    rerank_ms = 0
+    no_evidence = False
+
+    if intent_class == "open-domain":
+        # INT-04: open-domain bypasses the personal memory store entirely.
+        no_evidence = True
+    else:
+        # personal / contextual: dense retrieval + cross-encoder rerank.
+        t_r = time.perf_counter()
+        candidates = search(
+            persona_id,
+            partner_utterance,
+            top_k=config.K,
+            priors=_PRIORS,
+        )
+        retrieve_ms = int((time.perf_counter() - t_r) * 1000)
+
+        t_rr = time.perf_counter()
+        evidence, no_evidence = rerank(
+            partner_utterance,
+            candidates,
+            top_n=config.RERANK_TOP,
+        )
+        rerank_ms = int((time.perf_counter() - t_rr) * 1000)
+
+    # 4. Prompt composition
+    sys_msg, usr_msg = compose_prompt(
+        profile=profile,
+        cue_constraint=cue_constraint,
+        evidence=evidence,
+        conversation_history=conversation_history,
+        partner_query=partner_utterance,
+        no_evidence=no_evidence,
+    )
+
+    # 5. Generation (3 candidates, mixed temperatures, defensive fallback)
+    t_g = time.perf_counter()
+    gen = generate_three_candidates(sys_msg, usr_msg)
+    generate_ms = int((time.perf_counter() - t_g) * 1000)
+
+    total_ms = int((time.perf_counter() - t_total) * 1000)
+
+    # 6. Assemble RespondResult
+    return RespondResult(
+        candidates=gen["candidates"],
+        intent_class=intent_class,
+        intent_confidence=intent_confidence,
+        intent_fallback_used=intent_fallback,
+        evidence=evidence,
+        cue_constraint=cue_constraint,
+        no_evidence=no_evidence,
+        latency_ms={
+            "router": router_ms,
+            "retrieve": retrieve_ms,
+            "rerank": rerank_ms,
+            "generate": generate_ms,
+            "total": total_ms,
+        },
+        tokens={
+            "prompt": gen["prompt_tokens"],
+            "completion": gen["completion_tokens"],
+        },
+    )
