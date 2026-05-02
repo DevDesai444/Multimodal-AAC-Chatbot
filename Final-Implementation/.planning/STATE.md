@@ -1,3 +1,17 @@
+---
+gsd_state_version: 1.0
+milestone: v1.5
+milestone_name: milestone
+status: unknown
+last_updated: "2026-05-02T23:02:13.778Z"
+progress:
+  total_phases: 2
+  completed_phases: 2
+  total_plans: 10
+  completed_plans: 11
+  percent: 100
+---
+
 # Project State
 
 > Source of truth for "where are we right now" and "what's next".
@@ -65,6 +79,7 @@ From `Milestone2/AAC_Milestone2_Baseline.ipynb` and `milestone2_devchira_v1.pdf`
 
 - Plan 02-01 closed 2026-05-02: perception scaffold + Phase 2 deps. SUMMARY:
   `.planning/phases/02-multimodal-streamlit-demo/02-01-SUMMARY.md`.
+
 - Plan 02-02 closed 2026-05-02: four pure-Python perception modules
   (gesture_classifier, affect_classifier, debounce, simulated_cue) +
   38 unit tests, all passing in 0.06 s. Closed CUE-01, CUE-02, CUE-03,
@@ -73,6 +88,7 @@ From `Milestone2/AAC_Milestone2_Baseline.ipynb` and `milestone2_devchira_v1.pdf`
   TDD red-green pairs visible in git log for every CUE-* module
   (8 task commits: 56a8af4 / 7ccb948 / 7568de9 / 7d2a0dd / 0171c71 /
   d8f772a / aa66d35 / 262f92c).
+
 - Plan 02-03 closed 2026-05-02: live MediaPipe pipeline + CueStream class.
   Closed CUE-04 (producer-side neutral fallback) and CUE-06 (2-s
   freshness window override to neutral); wired CUE-01..05 into the
@@ -87,13 +103,16 @@ From `Milestone2/AAC_Milestone2_Baseline.ipynb` and `milestone2_devchira_v1.pdf`
   on three paths (missing deps / cv2 raises on open / cap.isOpened()
   False). SIMULATED loop runs indefinitely with ~1.5 s spacing; first
   event lands within ~50 ms of start().
+
 - Combined offline suite after 02-03: `52 passed, 3 skipped, 17.7 s`
   (6 Phase 1 + 38 Plan 02-02 perception + 8 Plan 02-03 lifecycle).
   Phase 1 smoke regression remains green: `6 passed, 3 skipped`.
+
 - Lazy-import discipline verified after Wave 3: `import perception`
   STILL does NOT pull in `cv2` or `mediapipe`. The lifecycle test
   contains an explicit `_check_no_cv_stack_loaded()` helper called
   before and after each test case.
+
 - Phase 2 reqs status after 02-03:
   - Closed: CUE-01, CUE-02, CUE-03, CUE-04, CUE-05, CUE-06 (all 6 CUE).
   - Pending: UI-01..08 (Plans 02-04 + 02-05 -- Streamlit shell + wiring).
@@ -109,6 +128,7 @@ From `Milestone2/AAC_Milestone2_Baseline.ipynb` and `milestone2_devchira_v1.pdf`
   issues #1 / #4 passes). Combined offline pytest sweep remains
   green: 52 passed, 3 skipped (no regression). Closed UI-01, UI-02,
   UI-03, UI-08.
+
 - Plan 02-05 closed 2026-05-02 (code-complete; manual demo dry-run
   deferred): Streamlit wiring + inspector + bucket-prior bar chart
   shipped. SUMMARY:
@@ -138,6 +158,7 @@ From `Milestone2/AAC_Milestone2_Baseline.ipynb` and `milestone2_devchira_v1.pdf`
   Combined offline pytest sweep: 52 passed, 3 skipped, 45.08 s --
   matches Plan 02-04 baseline exactly (no regression). Closed UI-04,
   UI-05, UI-06, UI-07.
+
 - **Task 3 of Plan 02-05 (manual demo dry-run gate -- the 6 ROADMAP
   §Phase 2 success criteria + UI-SPEC visual checks) DEFERRED at user
   request.** Rolled forward to the May 5 in-class dry-run window
@@ -154,6 +175,7 @@ From `Milestone2/AAC_Milestone2_Baseline.ipynb` and `milestone2_devchira_v1.pdf`
   is fully covered by the 12 automated pre-gate checks; the manual
   walkthrough is the live UI confirmation that the static gates
   cannot replace.
+
 - Demo-day caveat (carried from Plan 02-04, flagged for May 5
   dry-run): the local Python install raises AttributeError on
   `import cv2` (protobuf version mismatch). When the demo runs
@@ -164,77 +186,83 @@ From `Milestone2/AAC_Milestone2_Baseline.ipynb` and `milestone2_devchira_v1.pdf`
   demo per CONTEXT.md `<specifics>` "Test strategy". Fix the protobuf
   separately on May 5 if LIVE is needed for the in-class demo;
   otherwise no action is required.
+
 - Phase 2 reqs status after 02-05:
   - Closed: CUE-01..06 (all 6 CUE) + UI-01..08 (all 8 UI). **14 / 14**
     Phase 2 requirements closed in code.
+
   - Pending: none.
 - Phase 2 cumulative commit footprint on `main`:
   - 02-01 (4): d6397b4, a965c89, f7f518e, ed27844 + ff2e63a (SUMMARY)
   - 02-02 (8): 56a8af4, 7ccb948, 7568de9, 7d2a0dd, 0171c71, d8f772a,
     aa66d35, 262f92c + 5c3fd21 (SUMMARY)
+
   - 02-03 (2): c2b4780, b19c5dc + cff9473 (SUMMARY)
   - 02-04 (3): 581fd94, dd44621, e3cdf97 + aeaf05c (SUMMARY)
   - 02-05 (2): 0b3ad52, 95370ac + 854f8e9 (SUMMARY)
 
 ## Next Action
 
-**PIVOT 2026-05-02.** Owner rejected the 3-hardcoded-persona product
-surface during `/gsd-verify-work 2`. Phase 2 needs a re-discussed and
-re-planned scope around a folder-driven AAC product. Calendar
-unchanged: May 3 video, May 6 paper + slides + in-class demo. Owner
-explicitly chose "pivot now, slip nothing else" — high demo risk
-accepted; reduced polish on May 6 acceptable.
+**Phase 2 re-discussed 2026-05-02 (post-pivot).** New `02-CONTEXT.md`
+written and committed (`77a51d5`). Persona dropdown removed entirely
+from the product — folder name = person name; the picker IS the
+person-selector. 23 implementation decisions captured (D-01..D-23)
+covering folder-picker UX + persistence, mixed-format ingest with
+LLM-classify-into-5-buckets, cue-calibration defaults + per-cue merge,
+camera selection + ↻ Restart-stream + producer health flag. Demo
+path: **LIVE primary for May 6** (user accepted the protobuf-fix
+risk); SIMULATED stays as automatic runtime safety net via the
+existing FOLD pattern.
 
 Captured in:
-- `CLAUDE.md` (hard rules updated; 3-persona is now eval fixture only).
+
+- `CLAUDE.md` (hard rules — folder-driven product surface; camera
+  selection in UI; in-app retry control; old impl folder OOS).
 - `.planning/PROJECT.md` (Personas section rewritten as
   "Product surface — folder-driven AAC" + "Eval fixtures").
 - `feedback_product_is_folder_driven.md` (auto-memory; persists across
   `/clear`).
 - `.planning/phases/02-multimodal-streamlit-demo/02-HUMAN-UAT.md`
   (Test 1 stuck-camera issue + Test 3 scope-change request committed).
+- `.planning/phases/02-multimodal-streamlit-demo/02-CONTEXT.md`
+  (post-pivot; supersedes the 2026-05-01 pre-pivot context).
+- `.planning/phases/02-multimodal-streamlit-demo/02-DISCUSSION-LOG.md`
+  (audit trail — all alternatives + the user's free-text "no persona
+  dropdown" directive).
 
 ### Recommended sequence
 
-1. **`/clear`** — flush execution-side context.
-2. **`/gsd-discuss-phase 2`** — re-gather context for a folder-driven
-   Phase 2. The discussion MUST cover:
-   - Folder-picker UI control (st.text_input path? native file dialog?
-     drag-drop?). Onboarding for first-run.
-   - Mixed-format ingest pipeline (PDF chunker + JSON loader + plain-
-     text loader; each chunked for embedding).
-   - Per-folder ChromaDB collection keyed by folder slug.
-   - Cue-calibration source for an arbitrary folder (does the user
-     supply a `cue_calibration.json` in the folder? Default
-     calibration if absent? Settings UI to override?).
-   - Camera selection control (Continuity Camera bug from Test 1) +
-     in-app retry / restart-stream control (also from Test 1).
-   - What survives from existing Phase 2 commits vs what gets replaced.
-   - Demo-day fallback (if folder-picker isn't ready by May 5, can the
-     demo show a pre-loaded `aac_user_01` fixture folder + the
-     folder-picker as a polish item?).
-3. **`/gsd-plan-phase 2`** — replan around the new context.
-4. **`/gsd-execute-phase 2`** — ship the pivoted Phase 2.
-5. **`/gsd-verify-work 2`** — UAT against the new product.
-6. Then resume Phase 3 (BONUS) → Phase 4 (Eval; uses the 3 fixture
+1. **`/clear`** — flush discuss-phase context.
+2. **`/gsd-plan-phase 2`** — replan around the new context. Plan must
+   cover the 10-step build order in `02-CONTEXT.md` `<specifics>`;
+   protobuf fix is a BLOCKING pre-task per D-23.
+3. **`/gsd-execute-phase 2`** — ship the pivoted Phase 2.
+4. **`/gsd-verify-work 2`** — re-run UAT (extending the deferred Plan
+   02-05 Task 3 walkthrough with the new picker / camera flows).
+5. Then resume Phase 3 (BONUS) → Phase 4 (Eval; uses the 3 fixture
    folders) → Phase 5 (Paper + Video + Submission).
 
 ### What survives the pivot (do NOT throw away)
 
 - `perception/*` — gesture/affect/debounce/CueStream layer. Folder-
   agnostic. Keep.
+
 - Streamlit shell scaffolding — `_pending_cue_mode` FOLD pattern,
   banners, `_reset_session` helper, `.streamlit/config.toml` theme.
   Keep; persona dropdown gets replaced by folder picker.
+
 - Submit/candidates/inspector wiring — Streamlit form, st.spinner,
   3-candidate row, latency chips, bucket-prior bar chart. Keep; only
   the persona-id source changes.
+
 - `pipeline/*` — intent/retrieval/rerank/composer/generation. Pipeline
   shape from Milestone 2 is preserved per the hard rules. Keep, but
   rebind `<persona_id>` to folder-slug throughout.
+
 - `data/aac_user_0{1,2,3}/*` — survives as eval fixture folders.
 - ChromaDB at `./chroma_db/aac_user_0{1,2,3}/` — survives as eval
   fixture collections.
+
 - Tests — perception unit tests and CueStream lifecycle tests are
   folder-agnostic. Keep. Tests that asserted PERSONA_IDS membership
   may need re-keying.
@@ -244,20 +272,32 @@ Captured in:
 - `app.py` persona dropdown (3 hardcoded names) → folder picker.
 - `pipeline/config.PERSONA_IDS` (hardcoded set) → derived at runtime
   from registered folders / last-used folder.
+
 - ROADMAP §Phase 2 success criterion 3 (Jamie persona switch) →
   generic "switching the bound folder rebuilds the per-folder
   retrieval state cleanly".
-- `02-CONTEXT.md` — re-discussed for the new direction. The current
-  one assumes the 3-persona model.
+
+- `02-CONTEXT.md` — **REWRITTEN 2026-05-02** for the folder-driven
+  product (commit `77a51d5`). Pre-pivot version superseded.
 
 ## Followups
 
 - **Plan 02-05 Task 3 (manual demo dry-run) DEFERRED to May 5** at
   user request. Must be exercised before the May 6 in-class demo. See
-  `## Phase 2 progress` for the walkthrough script pointer.
-- **cv2 protobuf install (carried from Plan 02-04).** Fix only if
-  LIVE webcam mode is wanted for the in-class demo; otherwise the
-  SIMULATED fallback ships clean.
+  `## Phase 2 progress` for the walkthrough script pointer. The May 5
+  walkthrough must now also cover the new folder-picker, hero header,
+  camera selectbox, and ↻ Restart-stream flows from `02-CONTEXT.md`.
+
+- **cv2 protobuf install (carried from Plan 02-04) — UPGRADED TO
+  BLOCKING PRE-TASK per `02-CONTEXT.md` D-23.** User chose LIVE as
+  primary demo path for May 6, accepting the protobuf-fix risk. Replan
+  must include this as a Wave-0 task. SIMULATED still ships as the
+  automatic runtime safety net via the FOLD pattern if LIVE fails on
+  the day.
 
 ---
-*Last updated: 2026-05-02 after `/gsd-verify-work 2` surfaced an owner-driven product pivot during Test 3 (drop 3 hardcoded personas → folder-driven AAC product). Phase 2 marked superseded; CLAUDE.md + PROJECT.md updated; replan path queued via `/gsd-discuss-phase 2`.*
+*Last updated: 2026-05-02 after `/gsd-discuss-phase 2` rewrote the
+post-pivot context. 23 implementation decisions captured (D-01..D-23)
+in `.planning/phases/02-multimodal-streamlit-demo/02-CONTEXT.md`;
+audit trail in `02-DISCUSSION-LOG.md`. Next: `/clear` then
+`/gsd-plan-phase 2`.*
