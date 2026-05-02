@@ -18,7 +18,7 @@
 | Phase | Name                           | Status      | Notes                                                                               |
 |-------|--------------------------------|-------------|-------------------------------------------------------------------------------------|
 | P1    | Pipeline Core                  | complete    | 5 plans, 17 commits, 16/16 reqs closed; smoke 6 passed / 3 skipped (network) in 22s |
-| P2    | Multimodal + Streamlit Demo    | code complete; awaiting May 5 dry-run | All 5 plans shipped 2026-05-02 (21 task commits + 6 SUMMARY/VERIFICATION commits on `main`). 14/14 Phase 2 requirements closed in code (CUE-01..06 + UI-01..08). Verifier (gsd-verifier 2026-05-02T05:29Z) returned `status: human_needed` with 20/20 code-surface must-haves PASSED. **Phase NOT formally closed yet** — 8 visual items live in `02-HUMAN-UAT.md` and must clear during the 2026-05-05 in-class dry-run before Phase 2 is marked complete. Plan 02-05 shipped the wiring layer (`app.py` 411 → 736 lines): partner-input `st.form` for Enter-or-click, st.spinner-wrapped `pipeline.respond()` with st.error banner that preserves previous candidates, three-candidate row with primary Accept buttons routing top-evidence-bucket through `accept_feedback` (open-domain guarded), inspector panel (intent chip + cue constraint + top-3 evidence + 5 same-token latency chips + bucket-prior bar chart locked to family→medical→daily_routine→preferences→social), all UI-SPEC hex codes pinned by semantic role, `_reset_session` amended to also clear `_last_query`. Combined offline pytest sweep: 52 passed / 3 skipped (no regression vs Plan 02-04 baseline). |
+| P2    | Multimodal + Streamlit Demo    | **superseded — replan in flight** (pivot 2026-05-02) | 5 plans shipped code-complete on `main`, but the **product surface** (3 hardcoded personas) was rejected by the owner during `/gsd-verify-work 2`. Owner pivoted to a folder-driven AAC product (each AAC user = a local folder named after them; runtime ingestion of mixed file types; production-polish bar). Existing Phase 2 commits (perception layer, Streamlit shell, CueStream FOLD pattern, candidate/inspector wiring) are reusable scaffolding; the persona-binding + data layer + persona dropdown are not. UAT findings preserved in `02-HUMAN-UAT.md` (Test 1 stuck-camera + iPhone-Continuity-Camera bug; Test 3 scope-change). Next: re-discuss Phase 2 around the new product, then replan + re-execute. |
 | P3    | Bonus Features                 | not started |                                                                                     |
 | P4    | Evaluation + Ablations         | not started |                                                                                     |
 | P5    | Paper + Video + Submission     | not started |                                                                                     |
@@ -178,33 +178,77 @@ From `Milestone2/AAC_Milestone2_Baseline.ipynb` and `milestone2_devchira_v1.pdf`
 
 ## Next Action
 
-Phase 2 is **code complete but not formally closed** at user direction
-(`/gsd-execute-phase 2` close-out gate, 2026-05-02). Verifier ran on
-2026-05-02T05:29Z and returned `status: human_needed`: 20/20 code-surface
-must-haves PASSED, 8 visual items live in
-`.planning/phases/02-multimodal-streamlit-demo/02-HUMAN-UAT.md`.
+**PIVOT 2026-05-02.** Owner rejected the 3-hardcoded-persona product
+surface during `/gsd-verify-work 2`. Phase 2 needs a re-discussed and
+re-planned scope around a folder-driven AAC product. Calendar
+unchanged: May 3 video, May 6 paper + slides + in-class demo. Owner
+explicitly chose "pivot now, slip nothing else" — high demo risk
+accepted; reduced polish on May 6 acceptable.
 
-1. **(Blocking before phase close-out, blocking before in-class)** On
-   2026-05-05, run the deferred dry-run: launch
-   `streamlit run app.py` (or `python3 -m streamlit run app.py`) and
-   walk the 8 items in `02-HUMAN-UAT.md` end-to-end (webcam tile boot,
-   cue badge live-update, persona-switch constraint mapping, submit→3-
-   candidates→accept→bar-bump, mode toggle without restart, reset-
-   session prior wipe, bar chart x-axis order, error-banner-with-prior-
-   candidates path). After walking them, run `/gsd-verify-work 2` (or
-   manually mark each test result in `02-HUMAN-UAT.md`) so the file
-   moves from `status: partial` → `status: resolved`.
-2. (Optional, if LIVE mode is wanted for the in-class demo) Fix the
-   local cv2 / protobuf install separately on May 5. SIMULATED mode is
-   the safe default per CONTEXT.md "Test strategy" — the
-   `_pending_cue_mode` FOLD path already greys out the radio + shows
-   the yellow banner if cv2 fails.
-3. Once `02-HUMAN-UAT.md` is fully `passed`, re-run the close-out via
-   `/gsd-progress` (or manually flip Phase 2 status to `complete` in
-   this file + ROADMAP.md). Only then advance to Phase 3.
-4. Then run `/gsd-execute-phase 3` to start Phase 3 (BONUS) — BON-01
-   latency fallback, BON-02 candidate-selection feedback, BON-03
-   gaze-based retrieval, BON-04 voice/gesture conflict resolution.
+Captured in:
+- `CLAUDE.md` (hard rules updated; 3-persona is now eval fixture only).
+- `.planning/PROJECT.md` (Personas section rewritten as
+  "Product surface — folder-driven AAC" + "Eval fixtures").
+- `feedback_product_is_folder_driven.md` (auto-memory; persists across
+  `/clear`).
+- `.planning/phases/02-multimodal-streamlit-demo/02-HUMAN-UAT.md`
+  (Test 1 stuck-camera issue + Test 3 scope-change request committed).
+
+### Recommended sequence
+
+1. **`/clear`** — flush execution-side context.
+2. **`/gsd-discuss-phase 2`** — re-gather context for a folder-driven
+   Phase 2. The discussion MUST cover:
+   - Folder-picker UI control (st.text_input path? native file dialog?
+     drag-drop?). Onboarding for first-run.
+   - Mixed-format ingest pipeline (PDF chunker + JSON loader + plain-
+     text loader; each chunked for embedding).
+   - Per-folder ChromaDB collection keyed by folder slug.
+   - Cue-calibration source for an arbitrary folder (does the user
+     supply a `cue_calibration.json` in the folder? Default
+     calibration if absent? Settings UI to override?).
+   - Camera selection control (Continuity Camera bug from Test 1) +
+     in-app retry / restart-stream control (also from Test 1).
+   - What survives from existing Phase 2 commits vs what gets replaced.
+   - Demo-day fallback (if folder-picker isn't ready by May 5, can the
+     demo show a pre-loaded `aac_user_01` fixture folder + the
+     folder-picker as a polish item?).
+3. **`/gsd-plan-phase 2`** — replan around the new context.
+4. **`/gsd-execute-phase 2`** — ship the pivoted Phase 2.
+5. **`/gsd-verify-work 2`** — UAT against the new product.
+6. Then resume Phase 3 (BONUS) → Phase 4 (Eval; uses the 3 fixture
+   folders) → Phase 5 (Paper + Video + Submission).
+
+### What survives the pivot (do NOT throw away)
+
+- `perception/*` — gesture/affect/debounce/CueStream layer. Folder-
+  agnostic. Keep.
+- Streamlit shell scaffolding — `_pending_cue_mode` FOLD pattern,
+  banners, `_reset_session` helper, `.streamlit/config.toml` theme.
+  Keep; persona dropdown gets replaced by folder picker.
+- Submit/candidates/inspector wiring — Streamlit form, st.spinner,
+  3-candidate row, latency chips, bucket-prior bar chart. Keep; only
+  the persona-id source changes.
+- `pipeline/*` — intent/retrieval/rerank/composer/generation. Pipeline
+  shape from Milestone 2 is preserved per the hard rules. Keep, but
+  rebind `<persona_id>` to folder-slug throughout.
+- `data/aac_user_0{1,2,3}/*` — survives as eval fixture folders.
+- ChromaDB at `./chroma_db/aac_user_0{1,2,3}/` — survives as eval
+  fixture collections.
+- Tests — perception unit tests and CueStream lifecycle tests are
+  folder-agnostic. Keep. Tests that asserted PERSONA_IDS membership
+  may need re-keying.
+
+### What gets replaced
+
+- `app.py` persona dropdown (3 hardcoded names) → folder picker.
+- `pipeline/config.PERSONA_IDS` (hardcoded set) → derived at runtime
+  from registered folders / last-used folder.
+- ROADMAP §Phase 2 success criterion 3 (Jamie persona switch) →
+  generic "switching the bound folder rebuilds the per-folder
+  retrieval state cleanly".
+- `02-CONTEXT.md` — re-discussed for the new direction. The current
+  one assumes the 3-persona model.
 
 ## Followups
 
@@ -216,4 +260,4 @@ must-haves PASSED, 8 visual items live in
   SIMULATED fallback ships clean.
 
 ---
-*Last updated: 2026-05-02 after Phase 2 verifier ran (`status: human_needed`, 20/20 code-surface PASSED, 8 visual items in `02-HUMAN-UAT.md`); user chose to hold formal phase close-out until the May 5 dry-run clears the visual gates.*
+*Last updated: 2026-05-02 after `/gsd-verify-work 2` surfaced an owner-driven product pivot during Test 3 (drop 3 hardcoded personas → folder-driven AAC product). Phase 2 marked superseded; CLAUDE.md + PROJECT.md updated; replan path queued via `/gsd-discuss-phase 2`.*

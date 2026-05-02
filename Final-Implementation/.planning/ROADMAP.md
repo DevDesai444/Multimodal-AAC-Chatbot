@@ -108,14 +108,34 @@ smoke test green; an ad-hoc CLI like `python -c "from pipeline import respond; p
 
 ---
 
-## Phase 2 — Multimodal Perception + Streamlit Demo
+## Phase 2 — Multimodal Perception + Streamlit Demo  ⚠ **SUPERSEDED 2026-05-02 — replan in flight**
 
-**Window**: 2026-05-01, ~5 hours.
+> **Pivot.** During `/gsd-verify-work 2` the owner rejected the
+> 3-hardcoded-persona product surface in favour of a folder-driven AAC
+> product (each AAC user = a local folder named after them; runtime
+> ingestion of mixed file types; production-polish bar). The phase scope
+> below describes the original intent. The replan goal, success criteria,
+> and plan list will be re-derived via `/gsd-discuss-phase 2` →
+> `/gsd-plan-phase 2`. Code commits already on `main` (perception layer,
+> Streamlit shell, candidate/inspector wiring) survive as scaffolding
+> for the pivoted phase. See `STATE.md` "Next Action" for the survives-
+> vs-replaces breakdown. UAT findings preserved in
+> `.planning/phases/02-multimodal-streamlit-demo/02-HUMAN-UAT.md`.
 
-**Goal**: A working `streamlit run app.py` where the user picks a persona,
-sees their webcam tile with live cue badges, types a partner utterance, and
-sees 3 candidate responses with full inspector panel (retrieved evidence,
-intent class, latency, bucket priors visualised).
+**Window**: 2026-05-01, ~5 hours. (Original.)
+
+**Goal (original — superseded)**: A working `streamlit run app.py` where
+the user picks a persona, sees their webcam tile with live cue badges,
+types a partner utterance, and sees 3 candidate responses with full
+inspector panel (retrieved evidence, intent class, latency, bucket
+priors visualised).
+
+**Goal (post-pivot, to be confirmed in `/gsd-discuss-phase 2`)**: A
+production-feeling AAC chatbot where the end-user picks a *local folder
+named after them*, the app ingests every supported file in it at
+runtime, indexes it for retrieval, and answers partner queries using
+that personal corpus alongside live multimodal cues. Camera selection
+and an in-app retry control are first-class concerns.
 
 ### Requirements mapped (14)
 

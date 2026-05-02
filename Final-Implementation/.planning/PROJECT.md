@@ -77,18 +77,39 @@ land in priority order.
 | Paper format      | ACL Anthology LaTeX style. Include graphs and visualisations of observations, not just descriptions.|
 | Submission shape  | `ProjectPhase3_<UBid1>_<UBid2>.zip` containing code, .pdf paper, .pptx slides.                      |
 
-## Personas (carried forward from baseline)
+## Product surface — folder-driven AAC (pivoted 2026-05-02)
 
-| ID            | Name          | Condition                  | Style                                |
-|---------------|---------------|----------------------------|--------------------------------------|
-| `aac_user_01` | Alex Carter   | ALS (diagnosed 2021), 34   | Short, sarcastic, dark humour        |
-| `aac_user_02` | Maria Santos  | Cerebral Palsy (since birth), 28 | Warm, expressive                     |
-| `aac_user_03` | Jamie Park    | Autism Spectrum Disorder, 19    | Minimally verbal, precise, literal   |
+The shipped UX is **not** a fixed roster of three named personas. It is a
+generic AAC product where the end-user names a local folder after themselves
+and points the app at it. The app:
 
-Each persona has a profile JSON (with per-user `cue_calibration`), 25 memory
-documents across 5 semantic buckets (family / medical / daily_routine /
-preferences / social), and 20 labelled evaluation queries. Carried forward
-unchanged from `Milestone2/data/`.
+1. Indexes every supported file in the folder (`.pdf`, `.json`, plain text,
+   markdown, etc.) into a per-folder ChromaDB collection at runtime.
+2. Treats the folder name as the persona-id / display name.
+3. Uses the indexed documents as retrieval evidence for personal queries,
+   alongside the multimodal cue layer.
+4. Persists the binding so a returning user picks the folder once.
+
+Production-polish bar applies: friendly first-run onboarding, ingestion
+progress, error states, persistence across sessions, sensible empty
+states.
+
+### Eval fixtures (carried forward from Milestone 2 baseline)
+
+The Milestone 2 set lives on as **three sample folders** the eval harness
+loads by path. They are NOT the product surface; they are canonical
+fixtures so the ACL paper's delta-vs-baseline numbers stay reproducible.
+
+| Fixture folder | Display name  | Condition                        | Style                                 |
+|----------------|---------------|----------------------------------|---------------------------------------|
+| `aac_user_01`  | Alex Carter   | ALS (diagnosed 2021), 34         | Short, sarcastic, dark humour         |
+| `aac_user_02`  | Maria Santos  | Cerebral Palsy (since birth), 28 | Warm, expressive                      |
+| `aac_user_03`  | Jamie Park    | Autism Spectrum Disorder, 19     | Minimally verbal, precise, literal    |
+
+Each fixture folder has a profile JSON (with per-user `cue_calibration`),
+25 memory documents across 5 semantic buckets (family / medical /
+daily_routine / preferences / social), and 20 labelled evaluation
+queries.
 
 ## Validated (from Milestone 2 baseline)
 
@@ -100,7 +121,7 @@ These already work and stay in the system; they are *not* re-implemented:
 - ✓ Per-user cue calibration profile (`cue_calibration` field in profile JSON) — *consumed by live MediaPipe in Phase 3; profile schema unchanged*.
 - ✓ Prompt composer that separates system identity from user evidence — *layout unchanged; new fields added for multimodal constraint stacking*.
 - ✓ Groq llama-3.1-8b-instant generation (T=0.4, max 120 tok) — *kept as primary; latency-fallback adds a tier-2 model on top*.
-- ✓ Synthetic dataset: 75 memory docs, 60 eval queries, 3 profiles — *reused; may be augmented*.
+- ✓ Synthetic dataset: 75 memory docs, 60 eval queries, 3 profiles — *retained as eval fixtures only; product surface itself moved to a generic folder-picker post-pivot 2026-05-02*.
 
 ## Active (Phase 3 — to ship)
 

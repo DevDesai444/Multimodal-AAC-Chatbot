@@ -19,15 +19,33 @@
   reference it, or benchmark against it.
 - **Training-free only.** No fine-tuning. Identity must come from runtime
   evidence injection.
-- **Carry forward the Milestone 2 baseline** (`Milestone2/`) as the starting
-  point. Reuse the 75 memory docs, 60 eval queries, and 3 profile JSONs
-  unchanged. The pipeline shape (3-class intent → 5-bucket retrieval →
-  rerank → prompt composer → Groq llama-3.1) is preserved; only the
-  *implementation* of each stage is upgraded.
+- **Product surface = folder-driven AAC, not 3 hardcoded personas.**
+  (Pivot 2026-05-02 during `/gsd-verify-work 2`.) The shipped UX gives the
+  end-user a control to pick a *local folder named after the AAC user*; the
+  app ingests every file in that folder (`.pdf`, `.json`, plain text, etc.)
+  at runtime, indexes it, and uses it for retrieval-augmented generation
+  alongside the multimodal cue layer. The Milestone 2 Alex/Maria/Jamie set
+  is now an **implementation reference and eval fixture**, not the product
+  surface. Persona dropdowns hardcoded to those three names are a smell.
+- **Pipeline shape from Milestone 2 is preserved** — 3-class intent →
+  5-bucket retrieval → rerank → prompt composer → Groq llama-3.1. Only the
+  *data-layer* and *persona-binding* are pivoting; the cognitive stages stay.
+- **Eval can use Milestone 2 fixtures.** The 75 memory docs / 60 labelled
+  queries / 3 profile JSONs from `Milestone2/` are valid as **three sample
+  folders** the eval harness loads by path. Phase 4 evaluation is allowed
+  (and encouraged) to reuse them as canonical eval fixtures even after the
+  product surface pivots to folder-picker.
 - **Latency budget**: < 6 s end-to-end (course spec). BON-01 latency
   fallback is the safety net.
 - **Live demo is real.** The Streamlit app must run unscripted on the
   presenter's laptop with a webcam during the May 6 in-class slot.
+- **Camera selection is a real concern on macOS.** `cv2.VideoCapture(0)`
+  silently picks the iPhone Continuity Camera over the built-in FaceTime
+  camera; the live cue stream can also hang silently. Any plan that touches
+  the live perception path MUST expose camera-index selection in the UI
+  AND provide an in-app retry / restart-stream control. Discovered during
+  Test 1 of `/gsd-verify-work 2` on 2026-05-02 — captured in
+  `02-HUMAN-UAT.md` Gaps.
 
 ## Calendar (do not slip)
 
@@ -60,12 +78,17 @@ Final-Implementation/
 └── .planning/                 # PROJECT, REQUIREMENTS, ROADMAP, STATE
 ```
 
-## Datasets (carried from Milestone 2)
+## Datasets (carried from Milestone 2 — eval fixtures, NOT shipped product surface)
+
+These three persona folders live on as **canonical eval fixtures** so the
+ACL paper's delta-vs-baseline numbers stay reproducible. They are NOT the
+product surface — the shipped UX is folder-driven (see hard rules above).
 
 - `data/all_memories.json` — 75 documents (25 per persona × 5 buckets).
 - `data/eval_queries.json` — 60 labelled queries (20 per persona).
 - `data/profile_aac_user_0{1,2,3}.json` — Alex / Maria / Jamie profiles
-  with per-user `cue_calibration`.
+  with per-user `cue_calibration`. Treat as three sample folders the eval
+  harness loads by path.
 
 ## LLM + model choices (Phase 3)
 
@@ -78,7 +101,9 @@ Final-Implementation/
 - **Reranker**: `cross-encoder/ms-marco-MiniLM-L-6-v2`.
 - **Faithfulness NLI**: `cross-encoder/nli-deberta-v3-small` (or any small
   cross-encoder NLI model that fits the laptop).
-- **Vector store**: ChromaDB persisted at `./chroma_db/<persona_id>/`.
+- **Vector store**: ChromaDB persisted at `./chroma_db/<folder_slug>/`
+  where `<folder_slug>` is derived from the user-selected folder name
+  (post-pivot). Eval reuses `./chroma_db/aac_user_0{1,2,3}/` as fixtures.
 
 ## Demo ingredients
 
