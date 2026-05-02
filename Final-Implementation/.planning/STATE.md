@@ -18,7 +18,7 @@
 | Phase | Name                           | Status      | Notes                                                                               |
 |-------|--------------------------------|-------------|-------------------------------------------------------------------------------------|
 | P1    | Pipeline Core                  | complete    | 5 plans, 17 commits, 16/16 reqs closed; smoke 6 passed / 3 skipped (network) in 22s |
-| P2    | Multimodal + Streamlit Demo    | ready to execute | 5 plans / 5 waves; 14/14 reqs covered; checker passed iter 3/3. Run `/gsd-execute-phase 2`. |
+| P2    | Multimodal + Streamlit Demo    | in progress      | Plan 02-01 closed 2026-05-02 (4 commits, scaffold for `perception/` + Phase 2 deps). 4 plans remain (02-02..02-05). |
 | P3    | Bonus Features                 | not started |                                                                                     |
 | P4    | Evaluation + Ablations         | not started |                                                                                     |
 | P5    | Paper + Video + Submission     | not started |                                                                                     |
@@ -61,14 +61,23 @@ From `Milestone2/AAC_Milestone2_Baseline.ipynb` and `milestone2_devchira_v1.pdf`
 - TF-IDF fallback router accuracy on the 60-query eval set: 51.7% (LLM router needed for INT-02 90% target -- exercised in Phase 4).
 - See `.planning/phases/01-pipeline-core/01-SUMMARY.md` for the phase-level rollup and per-plan SUMMARYs.
 
+## Phase 2 progress (in flight)
+
+- Plan 02-01 closed 2026-05-02: perception scaffold + Phase 2 deps. SUMMARY:
+  `.planning/phases/02-multimodal-streamlit-demo/02-01-SUMMARY.md`. Reqs
+  partially covered (CUE-01, CUE-02, CUE-03, CUE-05, CUE-06 listed in plan
+  frontmatter; final REQ closure happens when Plan 02-02/02-03 ship the
+  classifier + debounce + simulated cue + live MediaPipe pipeline).
+- Phase 1 smoke remains green (`6 passed, 3 skipped`) — perception
+  scaffold introduced no regression in the sealed pipeline surface.
+- Lazy-import discipline verified: `import perception` does NOT pull in
+  `cv2` or `mediapipe`. Heavy CV deps stay deferred for Plans 02-03/04.
+
 ## Next Action
 
-Run `/gsd-execute-phase 2` to build Phase 2 (Multimodal + Streamlit Demo).
-5 plans in 5 waves, 14/14 reqs covered (CUE-01..06, UI-01..08), plan-checker
-passed on iteration 3/3 (4 blockers + 7 warnings resolved across two
-revisions; final pass on the cue_mode FOLD acceptance criterion).
-Plan 02-04 is autonomous (headless `streamlit run` smoke); Plan 02-05 ends
-in a manual demo gate (the May 6 unscripted-demo dry-run script).
+Run `/gsd-execute-phase 2` to continue Phase 2 with Plan 02-02
+(pure-Python perception modules + unit tests — gesture_classifier,
+affect_classifier, debounce, simulated_cue). Wave 2.
 
 ---
-*Last updated: 2026-05-01 after Phase 2 plans approved (5 PLAN.md files).*
+*Last updated: 2026-05-02 after Plan 02-01 (perception scaffold) shipped.*
