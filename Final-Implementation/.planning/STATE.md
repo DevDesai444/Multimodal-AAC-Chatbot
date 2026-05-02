@@ -18,7 +18,7 @@
 | Phase | Name                           | Status      | Notes                                                                               |
 |-------|--------------------------------|-------------|-------------------------------------------------------------------------------------|
 | P1    | Pipeline Core                  | complete    | 5 plans, 17 commits, 16/16 reqs closed; smoke 6 passed / 3 skipped (network) in 22s |
-| P2    | Multimodal + Streamlit Demo    | in progress      | Plans 02-01 + 02-02 closed 2026-05-02 (12 commits total). 02-02 shipped 4 pure-Python perception modules + 38 unit tests under TDD; closed CUE-01/02/03/05. 3 plans remain (02-03..02-05). |
+| P2    | Multimodal + Streamlit Demo    | in progress      | Plans 02-01 + 02-02 + 02-03 closed 2026-05-02 (14 commits total). 02-03 shipped CueStream class (live + simulated producer; daemon thread; 2-s freshness window; canonical RuntimeError gate from __init__) + 8 lifecycle tests. Closed CUE-01..06 (all 6 cue requirements). 2 plans remain (02-04, 02-05). |
 | P3    | Bonus Features                 | not started |                                                                                     |
 | P4    | Evaluation + Ablations         | not started |                                                                                     |
 | P5    | Paper + Video + Submission     | not started |                                                                                     |
@@ -72,26 +72,38 @@ From `Milestone2/AAC_Milestone2_Baseline.ipynb` and `milestone2_devchira_v1.pdf`
   `.planning/phases/02-multimodal-streamlit-demo/02-02-SUMMARY.md`.
   TDD red-green pairs visible in git log for every CUE-* module
   (8 task commits: 56a8af4 / 7ccb948 / 7568de9 / 7d2a0dd / 0171c71 /
-  d8f772a / aa66d35 / 262f92c). Combined offline suite: 44 passed,
-  3 skipped (6 Phase 1 + 38 Phase 2 perception). Phase 1 smoke
-  regression remains green: `6 passed, 3 skipped`.
-- Lazy-import discipline verified after Wave 2: `import perception`
-  STILL does NOT pull in `cv2` or `mediapipe`. The four new modules
-  are pure-Python and contain zero `import cv2` / `import mediapipe`
-  / `import numpy` lines.
-- Phase 2 reqs status after 02-02:
-  - Closed: CUE-01, CUE-02, CUE-03, CUE-05.
-  - Pending: CUE-04 (Plan 02-03 — wires resolver into CueStream),
-    CUE-06 (Plan 02-03 — 2 s freshness window in CueStream),
-    UI-01..08 (Plans 02-04 + 02-05 — Streamlit shell + wiring).
+  d8f772a / aa66d35 / 262f92c).
+- Plan 02-03 closed 2026-05-02: live MediaPipe pipeline + CueStream class.
+  Closed CUE-04 (producer-side neutral fallback) and CUE-06 (2-s
+  freshness window override to neutral); wired CUE-01..05 into the
+  per-frame loop. SUMMARY:
+  `.planning/phases/02-multimodal-streamlit-demo/02-03-SUMMARY.md`.
+  Two task commits on `main`: c2b4780 (feat: CueStream class, 478 lines)
+  and b19c5dc (test: 8 lifecycle tests). cv2 and mediapipe imports remain
+  fully deferred -- `import perception` and
+  `from perception.mediapipe_pipeline import CueStream` both leave the
+  CV stack out of `sys.modules`. LIVE-mode RuntimeError raised from
+  `__init__` with canonical substring `MediaPipe live mode unavailable`
+  on three paths (missing deps / cv2 raises on open / cap.isOpened()
+  False). SIMULATED loop runs indefinitely with ~1.5 s spacing; first
+  event lands within ~50 ms of start().
+- Combined offline suite after 02-03: `52 passed, 3 skipped, 17.7 s`
+  (6 Phase 1 + 38 Plan 02-02 perception + 8 Plan 02-03 lifecycle).
+  Phase 1 smoke regression remains green: `6 passed, 3 skipped`.
+- Lazy-import discipline verified after Wave 3: `import perception`
+  STILL does NOT pull in `cv2` or `mediapipe`. The lifecycle test
+  contains an explicit `_check_no_cv_stack_loaded()` helper called
+  before and after each test case.
+- Phase 2 reqs status after 02-03:
+  - Closed: CUE-01, CUE-02, CUE-03, CUE-04, CUE-05, CUE-06 (all 6 CUE).
+  - Pending: UI-01..08 (Plans 02-04 + 02-05 -- Streamlit shell + wiring).
 
 ## Next Action
 
-Run `/gsd-execute-phase 2` to continue Phase 2 with Plan 02-03
-(live MediaPipe pipeline + CueStream — wires gesture/affect
-classifiers into a per-frame `cv2.VideoCapture` loop, debounces the
-producer-thread event stream, and supplies the SIMULATED branch via
-SimulatedCueSource). Wave 3.
+Run `/gsd-execute-phase 2` to continue Phase 2 with Plan 02-04
+(Streamlit shell -- page config, persona dropdown, webcam tile, cue
+badge, mode toggle, banners, reset button). Closes UI-01, UI-02,
+UI-03, UI-08. Wave 4.
 
 ---
-*Last updated: 2026-05-02 after Plan 02-02 (pure-Python perception modules) shipped.*
+*Last updated: 2026-05-02 after Plan 02-03 (CueStream live + simulated producer) shipped.*

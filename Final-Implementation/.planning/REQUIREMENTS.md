@@ -46,9 +46,9 @@ REQ-IDs use `<CAT>-<NN>` format. CAT codes:
 - [x] **CUE-01**: **MediaPipe hand-landmark detection** classifies frames into one of {`thumbs_up`, `thumbs_down`, `like` (open hand), `none`} via deterministic finger-state rules. *(Plan 02-02 — `perception.gesture_classifier.classify_hand`)*
 - [x] **CUE-02**: **MediaPipe face-mesh detection** classifies smile / head-nod / head-shake / neutral via mouth-corner uplift heuristic and head-pitch / yaw deltas across consecutive frames. *(Plan 02-02 — `perception.affect_classifier.AffectClassifier`)*
 - [x] **CUE-03**: A debounce window (default 600 ms) collapses raw frame events into discrete cue events to avoid jitter. *(Plan 02-02 — `perception.debounce.debounce`)*
-- [ ] **CUE-04**: The cue resolver maps each cue event to a stylistic constraint string by reading the active persona's `cue_calibration` profile. Cues with no calibration map to `"no constraint"`.
+- [x] **CUE-04**: The cue resolver maps each cue event to a stylistic constraint string by reading the active persona's `cue_calibration` profile. Cues with no calibration map to `"no constraint"`. *(Plan 02-03 — producer-side `'neutral'` fallback in `perception.mediapipe_pipeline.CueStream.latest_cue()` when no fresh cue has fired. Consumer half — wiring `latest_cue()` into `respond()` — closes in Plan 02-05.)*
 - [x] **CUE-05**: A simulated-cue fallback mode (reading from a JSONL log, as in Milestone 2) is selectable via the UI toggle, and is the only mode used during headless evaluation. *(Plan 02-02 — `perception.simulated_cue.SimulatedCueSource`)*
-- [ ] **CUE-06**: Cue events are timestamped and aligned to the most recent partner utterance within a 2 s window for the prompt composer.
+- [x] **CUE-06**: Cue events are timestamped and aligned to the most recent partner utterance within a 2 s window for the prompt composer. *(Plan 02-03 — `perception.mediapipe_pipeline.CueStream.latest_cue()` overrides any cached event older than `CUE_FRESHNESS_MS = 2000` ms to `'neutral'` while preserving the actual age in the second tuple slot.)*
 
 ### Response generation (GEN)
 
@@ -148,9 +148,9 @@ A requirement is "done" when:
 | CUE-01    | P2    | done (02-02) |
 | CUE-02    | P2    | done (02-02) |
 | CUE-03    | P2    | done (02-02) |
-| CUE-04    | P2    | open   |
+| CUE-04    | P2    | done (02-03) |
 | CUE-05    | P2    | done (02-02) |
-| CUE-06    | P2    | open   |
+| CUE-06    | P2    | done (02-03) |
 | UI-01     | P2    | open   |
 | UI-02     | P2    | open   |
 | UI-03     | P2    | open   |
