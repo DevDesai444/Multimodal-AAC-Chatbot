@@ -27,8 +27,10 @@ from typing import Optional
 
 import streamlit as st
 
+from pipeline import respond
+from pipeline import config as pl_config
 from pipeline.config import PERSONA_IDS
-from pipeline.orchestrator import reset_priors, snapshot_priors
+from pipeline.orchestrator import accept_feedback, reset_priors, snapshot_priors
 from perception import CueStream
 from perception import config as p_config
 
@@ -120,16 +122,16 @@ def _reset_session(state) -> None:
     cache_resource factory - only cleared when LIVE actually
     recovers, which is a manual restart in this build).
 
-    Plan 02-05 extension point: after the last assignment below,
-    add `state.pop("_last_query", None)` to also clear the cached
-    partner-input string. Keeping the signature `(state)` stable so
-    the amendment is a single-line addition.
+    Plan 02-05 amendment (closed): the helper now also clears the
+    cached `_last_query` key so the Reset button cannot leave a stale
+    partner query attached to the next history append (issue #6 fix).
+    The signature `(state)` stays stable.
     """
     state["history"] = []
     state["last_response"] = None
     state["last_cue_label"] = None
     state["last_cue_age_s"] = None
-    # Plan 02-05 extension point: state.pop("_last_query", None)
+    state.pop("_last_query", None)  # added by Plan 02-05 (issue #6)
 
 
 # ---------- CueStream cache ----------
@@ -372,29 +374,150 @@ def _cue_badge_html(
     )
 
 
-# ---------- right column: title + banners + placeholder for Plan 02-05 ----------
-def _render_right(right) -> None:
-    """Render app title, GROQ banner, and the empty-state placeholders.
+# ---------- right column: submit handler, candidates, inspector ----------
+def _on_submit(query: str) -> None:
+    """Submit flow per UI-SPEC §Interaction Contracts → 'Submit flow'.
 
-    Plan 02-05 fills in: partner input form, candidate cards, inspector,
-    bucket-prior chart. This shell only renders the chrome + the empty
-    state copy specified in UI-SPEC lines 199-200.
+    1. Read latest cue from CueStream.latest_cue() at submit time.
+    2. If age_s > CUE_FRESHNESS_MS / 1000, force the cue to 'neutral'
+       (CUE-06 — only cues within a 2-s window of the query count).
+    3. Build conversation_history (≤ pl_config.CONV_WINDOW retained).
+    4. Wrap pipeline.respond() in st.spinner('Generating candidates…').
+    5. On success, stash the result + the partner query (so the accept
+       handler can attribute the next history append to the right
+       utterance). On exception, render the destructive st.error
+       banner (UI-SPEC line 206) — previous candidates remain visible
+       because we do NOT clear last_response on the error path.
+    """
+    persona_id = st.session_state["persona_id"]
+
+    # 1. Read latest cue (CUE-06 — 2-s freshness override)
+    cs = _cue_stream(persona_id, st.session_state["cue_mode"])
+    if cs is None:
+        cue_label, age_s = "neutral", 0.0
+    else:
+        cue_label, age_s = cs.latest_cue()
+    if age_s > (p_config.CUE_FRESHNESS_MS / 1000.0):
+        cue_label = "neutral"
+    st.session_state["last_cue_label"] = cue_label
+    st.session_state["last_cue_age_s"] = age_s
+
+    # 2. Build conversation_history (UI-SPEC: ≤ CONV_WINDOW=4 retained)
+    history = st.session_state["history"][-pl_config.CONV_WINDOW:]
+    history_for_pipeline = []
+    for turn in history:
+        history_for_pipeline.append({"role": "partner", "text": turn["partner"]})
+        history_for_pipeline.append({"role": "user", "text": turn["aac"]})
+
+    # 3. Spinner-wrapped respond() call
+    try:
+        with st.spinner("Generating candidates…"):
+            result = respond(persona_id, query, cue_label, history_for_pipeline)
+        st.session_state["last_response"] = result
+        st.session_state["_last_query"] = query  # remembered for accept handler
+    except Exception as exc:
+        st.error(
+            f"Could not generate a response: {type(exc).__name__}: {exc}. "
+            "Try Reset session or re-submit. Logs in outputs/run.log."
+        )
+        _logger.exception("respond() raised")
+
+
+def _render_candidates(last: dict) -> None:
+    """Render the 3-candidate row (UI-05).
+
+    Three columns of equal width (gap='medium' = 16 px = lg token).
+    Each card uses st.container(border=True) and contains the candidate
+    text + a primary 'Accept' button with a stable per-position key.
+    """
+    st.subheader("Candidates")
+    c1, c2, c3 = st.columns(3, gap="medium")
+    candidates = last.get("candidates", []) or []
+    evidence = last.get("evidence", []) or []
+    top_bucket = evidence[0]["bucket"] if evidence else None
+
+    for n, (col, text) in enumerate(zip([c1, c2, c3], candidates), start=1):
+        with col:
+            with st.container(border=True):
+                st.markdown(
+                    f"<div style='font-size:16px;line-height:1.5;'>{text}</div>",
+                    unsafe_allow_html=True,
+                )
+                if st.button("Accept", type="primary", key=f"accept_{n}"):
+                    _on_accept(n, text, top_bucket)
+
+
+def _on_accept(n: int, response_text: str, top_bucket: Optional[str]) -> None:
+    """Accept-button flow per UI-SPEC §Interaction Contracts → 'Accept-button flow'.
+
+    1. If the response had any evidence, bump that bucket's prior via
+       pipeline.orchestrator.accept_feedback. Open-domain queries
+       (evidence == []) skip the prior bump (top_bucket is None).
+    2. Append {'partner': last_query, 'aac': response_text} to
+       session history; truncate to last pl_config.CONV_WINDOW turns.
+    3. Toast + rerun so the bar chart re-renders with the new prior.
+    """
+    persona_id = st.session_state["persona_id"]
+    if top_bucket:
+        accept_feedback(persona_id, top_bucket)
+    # History append (truncate to last CONV_WINDOW)
+    partner_q = st.session_state.get("_last_query", "")
+    st.session_state["history"].append(
+        {"partner": partner_q, "aac": response_text}
+    )
+    st.session_state["history"] = st.session_state["history"][-pl_config.CONV_WINDOW:]
+    st.toast(f"Candidate {n} accepted.", icon="✓")
+    st.rerun()
+
+
+def _render_right(right) -> None:
+    """Render app title, GROQ banner, partner-input form, candidates, inspector.
+
+    Plan 02-05 replaces the previous placeholder body with the full
+    submit-flow implementation. The form uses st.form so pressing Enter
+    inside the text input triggers Submit. After submit, the candidates
+    row + inspector render below; the empty-state copy only shows on
+    the very first paint (before any submit).
+
+    NOTE (Plan 02-05 Task 1): _render_inspector is added by Task 2 of
+    this plan. The reference here is intentional and consistent with
+    the plan body — Python resolves names at call time, so the file
+    imports cleanly and the headless-boot smoke passes; the inspector
+    only renders after a submit, which Task 2 makes available.
     """
     with right:
         st.title("Multimodal AAC Demo")
         _render_groq_banner()
-        # Empty-state copy (UI-SPEC verbatim) - Plan 02-05 replaces this
-        # block with the partner-input form + candidates + inspector.
-        st.info(
-            "Submit a partner utterance to see retrieval, intent class, "
-            "and latency for this turn."
-        )
-        st.markdown(
-            "<div style='color:#6B7280;font-size:16px;'>"
-            "Three candidate responses will appear here after you submit."
-            "</div>",
-            unsafe_allow_html=True,
-        )
+
+        # Partner input + Submit (UI-04) — st.form so Enter triggers submit
+        with st.form("partner_form", clear_on_submit=False):
+            query = st.text_input(
+                "Partner says:",
+                key="partner_q",
+                placeholder='e.g. "Want to watch a movie tonight?"',
+            )
+            submitted = st.form_submit_button("Submit", type="primary")
+
+        # Submit flow
+        if submitted and query and query.strip():
+            _on_submit(query.strip())
+
+        last = st.session_state.get("last_response")
+        if last is None:
+            st.info(
+                "Submit a partner utterance to see retrieval, intent class, "
+                "and latency for this turn."
+            )
+            st.markdown(
+                "<div style='color:#6B7280;font-size:16px;'>"
+                "Three candidate responses will appear here after you submit."
+                "</div>",
+                unsafe_allow_html=True,
+            )
+            return
+
+        _render_candidates(last)
+        _render_inspector(last)
 
 
 # ---------- main layout ----------
