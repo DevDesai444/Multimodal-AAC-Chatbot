@@ -18,7 +18,7 @@
 | Phase | Name                           | Status      | Notes                                                                               |
 |-------|--------------------------------|-------------|-------------------------------------------------------------------------------------|
 | P1    | Pipeline Core                  | complete    | 5 plans, 17 commits, 16/16 reqs closed; smoke 6 passed / 3 skipped (network) in 22s |
-| P2    | Multimodal + Streamlit Demo    | complete (demo dry-run deferred) | All 5 plans closed 2026-05-02 (21 task commits + 5 SUMMARY commits on `main`). 14 / 14 Phase 2 requirements closed in code (CUE-01..06 + UI-01..08). Plan 02-05 shipped the wiring layer (`app.py` 411 → 736 lines): partner-input `st.form` for Enter-or-click, st.spinner-wrapped `pipeline.respond()` with st.error banner that preserves previous candidates, three-candidate row with primary Accept buttons routing top-evidence-bucket through `accept_feedback` (open-domain guarded), inspector panel (intent chip + cue constraint + top-3 evidence + 5 same-token latency chips + bucket-prior bar chart locked to family→medical→daily_routine→preferences→social), all UI-SPEC hex codes pinned by semantic role (issue #7 closure), `_reset_session` amended to also clear `_last_query` (issue #6 closure). Closed UI-04, UI-05, UI-06, UI-07. 12 pre-gate automated checks all green; combined offline pytest sweep green at 52 passed / 3 skipped (no regression vs Plan 02-04 baseline). **Manual demo dry-run (Task 3) DEFERRED at user request -- rolled forward to the May 5 in-class dry-run window.** |
+| P2    | Multimodal + Streamlit Demo    | code complete; awaiting May 5 dry-run | All 5 plans shipped 2026-05-02 (21 task commits + 6 SUMMARY/VERIFICATION commits on `main`). 14/14 Phase 2 requirements closed in code (CUE-01..06 + UI-01..08). Verifier (gsd-verifier 2026-05-02T05:29Z) returned `status: human_needed` with 20/20 code-surface must-haves PASSED. **Phase NOT formally closed yet** — 8 visual items live in `02-HUMAN-UAT.md` and must clear during the 2026-05-05 in-class dry-run before Phase 2 is marked complete. Plan 02-05 shipped the wiring layer (`app.py` 411 → 736 lines): partner-input `st.form` for Enter-or-click, st.spinner-wrapped `pipeline.respond()` with st.error banner that preserves previous candidates, three-candidate row with primary Accept buttons routing top-evidence-bucket through `accept_feedback` (open-domain guarded), inspector panel (intent chip + cue constraint + top-3 evidence + 5 same-token latency chips + bucket-prior bar chart locked to family→medical→daily_routine→preferences→social), all UI-SPEC hex codes pinned by semantic role, `_reset_session` amended to also clear `_last_query`. Combined offline pytest sweep: 52 passed / 3 skipped (no regression vs Plan 02-04 baseline). |
 | P3    | Bonus Features                 | not started |                                                                                     |
 | P4    | Evaluation + Ablations         | not started |                                                                                     |
 | P5    | Paper + Video + Submission     | not started |                                                                                     |
@@ -178,21 +178,30 @@ From `Milestone2/AAC_Milestone2_Baseline.ipynb` and `milestone2_devchira_v1.pdf`
 
 ## Next Action
 
-1. **(Blocking before in-class)** Run the deferred manual demo
-   dry-run on May 5: walk all 6 ROADMAP §Phase 2 success criteria +
-   the additional UI-SPEC visual checks (bar-chart x-axis order, open-
-   domain empty-state copy, forced-exception path, Reset-then-resubmit
-   regression check, whole-widget radio-disable visualisation, zero
-   StreamlitAPIException over the entire walkthrough). Walkthrough
-   script in 02-05-PLAN.md `<task type="checkpoint:human-verify">`.
+Phase 2 is **code complete but not formally closed** at user direction
+(`/gsd-execute-phase 2` close-out gate, 2026-05-02). Verifier ran on
+2026-05-02T05:29Z and returned `status: human_needed`: 20/20 code-surface
+must-haves PASSED, 8 visual items live in
+`.planning/phases/02-multimodal-streamlit-demo/02-HUMAN-UAT.md`.
+
+1. **(Blocking before phase close-out, blocking before in-class)** On
+   2026-05-05, run the deferred dry-run: launch
+   `streamlit run app.py` (or `python3 -m streamlit run app.py`) and
+   walk the 8 items in `02-HUMAN-UAT.md` end-to-end (webcam tile boot,
+   cue badge live-update, persona-switch constraint mapping, submit→3-
+   candidates→accept→bar-bump, mode toggle without restart, reset-
+   session prior wipe, bar chart x-axis order, error-banner-with-prior-
+   candidates path). After walking them, run `/gsd-verify-work 2` (or
+   manually mark each test result in `02-HUMAN-UAT.md`) so the file
+   moves from `status: partial` → `status: resolved`.
 2. (Optional, if LIVE mode is wanted for the in-class demo) Fix the
-   local cv2 / protobuf install separately on May 5. SIMULATED mode
-   is the safe default per CONTEXT.md "Test strategy".
-3. Run `/gsd-verify-phase 2` (or equivalent verifier) to confirm the
-   14 / 14 Phase 2 requirements are properly closed and the
-   dependency graph between plans 02-01..05 is intact. The deferred
-   demo dry-run will appear as a known followup; the verifier should
-   accept the `complete-with-followups` posture for Plan 02-05.
+   local cv2 / protobuf install separately on May 5. SIMULATED mode is
+   the safe default per CONTEXT.md "Test strategy" — the
+   `_pending_cue_mode` FOLD path already greys out the radio + shows
+   the yellow banner if cv2 fails.
+3. Once `02-HUMAN-UAT.md` is fully `passed`, re-run the close-out via
+   `/gsd-progress` (or manually flip Phase 2 status to `complete` in
+   this file + ROADMAP.md). Only then advance to Phase 3.
 4. Then run `/gsd-execute-phase 3` to start Phase 3 (BONUS) — BON-01
    latency fallback, BON-02 candidate-selection feedback, BON-03
    gaze-based retrieval, BON-04 voice/gesture conflict resolution.
@@ -207,4 +216,4 @@ From `Milestone2/AAC_Milestone2_Baseline.ipynb` and `milestone2_devchira_v1.pdf`
   SIMULATED fallback ships clean.
 
 ---
-*Last updated: 2026-05-02 after Plan 02-05 (wiring + inspector + bucket-prior chart) shipped code-complete with the manual demo dry-run deferred to May 5.*
+*Last updated: 2026-05-02 after Phase 2 verifier ran (`status: human_needed`, 20/20 code-surface PASSED, 8 visual items in `02-HUMAN-UAT.md`); user chose to hold formal phase close-out until the May 5 dry-run clears the visual gates.*
