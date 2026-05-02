@@ -18,7 +18,7 @@
 | Phase | Name                           | Status      | Notes                                                                               |
 |-------|--------------------------------|-------------|-------------------------------------------------------------------------------------|
 | P1    | Pipeline Core                  | complete    | 5 plans, 17 commits, 16/16 reqs closed; smoke 6 passed / 3 skipped (network) in 22s |
-| P2    | Multimodal + Streamlit Demo    | in progress      | Plans 02-01 + 02-02 + 02-03 closed 2026-05-02 (14 commits total). 02-03 shipped CueStream class (live + simulated producer; daemon thread; 2-s freshness window; canonical RuntimeError gate from __init__) + 8 lifecycle tests. Closed CUE-01..06 (all 6 cue requirements). 2 plans remain (02-04, 02-05). |
+| P2    | Multimodal + Streamlit Demo    | in progress      | Plans 02-01 + 02-02 + 02-03 + 02-04 closed 2026-05-02 (17 commits total). 02-04 shipped .streamlit/config.toml + app.py Streamlit shell (411 lines) -- persona dropdown, webcam tile via @st.cache_resource(CueStream) factory, cue badge using has_fired(), mode toggle with whole-widget disable on Live failure, GROQ+MediaPipe banners, _reset_session shared helper, _pending_cue_mode FOLD pattern. Closed UI-01, UI-02, UI-03, UI-08. Headless boot smoke green (health up in 1 s; zero StreamlitAPIException). 1 plan remains (02-05 -- partner-input form, candidates, inspector, bucket-prior chart). |
 | P3    | Bonus Features                 | not started |                                                                                     |
 | P4    | Evaluation + Ablations         | not started |                                                                                     |
 | P5    | Paper + Video + Submission     | not started |                                                                                     |
@@ -97,13 +97,38 @@ From `Milestone2/AAC_Milestone2_Baseline.ipynb` and `milestone2_devchira_v1.pdf`
 - Phase 2 reqs status after 02-03:
   - Closed: CUE-01, CUE-02, CUE-03, CUE-04, CUE-05, CUE-06 (all 6 CUE).
   - Pending: UI-01..08 (Plans 02-04 + 02-05 -- Streamlit shell + wiring).
+- Plan 02-04 closed 2026-05-02: Streamlit shell shipped.
+  SUMMARY: `.planning/phases/02-multimodal-streamlit-demo/02-04-SUMMARY.md`.
+  Three task commits on `main`: 581fd94 (feat: .streamlit/config.toml UI-SPEC theme tokens),
+  dd44621 (feat: app.py shell 411 lines -- persona dropdown / webcam tile /
+  cue badge using has_fired() / mode toggle with whole-widget disable /
+  GROQ+MediaPipe banners / _reset_session helper / _pending_cue_mode
+  FOLD pattern), e3cdf97 (test: headless boot smoke + log evidence).
+  Headless boot health endpoint up within 1 s of process start; boot
+  log clean (zero StreamlitAPIException -- regression check for
+  issues #1 / #4 passes). Combined offline pytest sweep remains
+  green: 52 passed, 3 skipped (no regression). Closed UI-01, UI-02,
+  UI-03, UI-08.
+- Phase 2 reqs status after 02-04:
+  - Closed: CUE-01..06 (all 6 CUE) + UI-01, UI-02, UI-03, UI-08 (4 of 8 UI).
+  - Pending: UI-04, UI-05, UI-06, UI-07 (Plan 02-05 -- partner-input
+    form + candidates + inspector + bucket-prior chart + reset wiring).
+- Demo-day caveat (flagged for May 5 dry-run): the local Python
+  install raises AttributeError on `import cv2` (protobuf version
+  mismatch). When the demo runs LIVE-mode actually fails -- the
+  @st.cache_resource factory catches the canonical RuntimeError, the
+  _pending_cue_mode FOLD downgrades the radio to "Simulated cue log",
+  and the yellow warning banner explains why. SIMULATED mode is the
+  safe default for the in-class demo per CONTEXT.md `<specifics>`
+  "Test strategy". Fix the protobuf separately on May 5 if LIVE is
+  needed.
 
 ## Next Action
 
-Run `/gsd-execute-phase 2` to continue Phase 2 with Plan 02-04
-(Streamlit shell -- page config, persona dropdown, webcam tile, cue
-badge, mode toggle, banners, reset button). Closes UI-01, UI-02,
-UI-03, UI-08. Wave 4.
+Run `/gsd-execute-phase 2` to continue Phase 2 with Plan 02-05
+(Wiring + inspector -- partner-input form, 3-candidate row, inspector
+panel, bucket-prior chart, accept-button feedback wiring). Closes
+UI-04, UI-05, UI-06, UI-07. Wave 5.
 
 ---
-*Last updated: 2026-05-02 after Plan 02-03 (CueStream live + simulated producer) shipped.*
+*Last updated: 2026-05-02 after Plan 02-04 (Streamlit shell) shipped.*

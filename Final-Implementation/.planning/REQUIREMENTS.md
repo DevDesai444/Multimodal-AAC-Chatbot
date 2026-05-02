@@ -67,14 +67,14 @@ REQ-IDs use `<CAT>-<NN>` format. CAT codes:
 
 ### Streamlit demo app (UI)
 
-- [ ] **UI-01**: User selects active persona from a dropdown (3 options).
-- [ ] **UI-02**: Live webcam tile displays current frame plus a green/red badge showing latest detected cue (e.g. `thumbs_up @ 2.1s`).
-- [ ] **UI-03**: A toggle switches between "Live MediaPipe" and "Simulated cue log" modes.
+- [x] **UI-01**: User selects active persona from a dropdown (3 options). *(Plan 02-04 — `app.py` `st.selectbox("Persona", PERSONA_IDS, format_func=_persona_label, ...)` with three labels: "Alex (ALS)", "Maria (CP)", "Jamie (ASD)". Persona-switch detected via `_active_persona_id` shadow key triggers `reset_priors` + `_reset_session`.)*
+- [x] **UI-02**: Live webcam tile displays current frame plus a green/red badge showing latest detected cue (e.g. `thumbs_up @ 2.1s`). *(Plan 02-04 — `app.py` webcam tile via `@st.cache_resource(_cue_stream)` factory keyed by `(persona_id, mode)`; cue badge has three states (`cue: — (waiting)` / `cue: neutral (stale)` / `cue: {label} @ {age:.1f}s ago`) gated on `cs.has_fired()`.)*
+- [x] **UI-03**: A toggle switches between "Live MediaPipe" and "Simulated cue log" modes. *(Plan 02-04 — `app.py` `st.radio("Cue source", ["Live MediaPipe", "Simulated cue log"], horizontal=True, key="cue_mode", disabled=live_disabled)`. Whole-widget disable + yellow warning banner when LIVE-mode RuntimeError fires; `_pending_cue_mode` FOLD downgrades safely.)*
 - [ ] **UI-04**: Partner-input text box submits an utterance to the pipeline; response appears within 6 s.
 - [ ] **UI-05**: Three candidate responses display side-by-side; user clicks the preferred candidate to accept (drives bucket prior update).
 - [ ] **UI-06**: A right-side inspector panel shows: retrieved top-3 evidence with scores, intent class with confidence, applied cue constraint, and per-stage latency badges.
 - [ ] **UI-07**: A "reset session" button clears conversation history, bucket priors, and gaze trajectory state.
-- [ ] **UI-08**: App launches via `streamlit run app.py` and reads API keys from `.env` (Groq); never hard-codes secrets.
+- [x] **UI-08**: App launches via `streamlit run app.py` and reads API keys from `.env` (Groq); never hard-codes secrets. *(Plan 02-04 — `app.py` reads `os.environ.get("GROQ_API_KEY")` at render time; missing key surfaces destructive `st.error(...)` banner with UI-SPEC verbatim copy. No hard-coded keys; `.env.example` from Phase 1 documents the variable. Headless boot smoke green at `python3 -m streamlit run app.py --server.headless true --server.port 8501`.)*
 
 ### BONUS (BON) — selected by user
 
@@ -151,14 +151,14 @@ A requirement is "done" when:
 | CUE-04    | P2    | done (02-03) |
 | CUE-05    | P2    | done (02-02) |
 | CUE-06    | P2    | done (02-03) |
-| UI-01     | P2    | open   |
-| UI-02     | P2    | open   |
-| UI-03     | P2    | open   |
+| UI-01     | P2    | done (02-04) |
+| UI-02     | P2    | done (02-04) |
+| UI-03     | P2    | done (02-04) |
 | UI-04     | P2    | open   |
 | UI-05     | P2    | open   |
 | UI-06     | P2    | open   |
 | UI-07     | P2    | open   |
-| UI-08     | P2    | open   |
+| UI-08     | P2    | done (02-04) |
 | BON-01    | P3    | open   |
 | BON-02    | P3    | open   |
 | BON-03    | P3    | open   |
