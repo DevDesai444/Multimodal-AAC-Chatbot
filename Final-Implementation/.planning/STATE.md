@@ -18,7 +18,7 @@
 | Phase | Name                           | Status      | Notes                                                                               |
 |-------|--------------------------------|-------------|-------------------------------------------------------------------------------------|
 | P1    | Pipeline Core                  | complete    | 5 plans, 17 commits, 16/16 reqs closed; smoke 6 passed / 3 skipped (network) in 22s |
-| P2    | Multimodal + Streamlit Demo    | in progress      | Plans 02-01 + 02-02 + 02-03 + 02-04 closed 2026-05-02 (17 commits total). 02-04 shipped .streamlit/config.toml + app.py Streamlit shell (411 lines) -- persona dropdown, webcam tile via @st.cache_resource(CueStream) factory, cue badge using has_fired(), mode toggle with whole-widget disable on Live failure, GROQ+MediaPipe banners, _reset_session shared helper, _pending_cue_mode FOLD pattern. Closed UI-01, UI-02, UI-03, UI-08. Headless boot smoke green (health up in 1 s; zero StreamlitAPIException). 1 plan remains (02-05 -- partner-input form, candidates, inspector, bucket-prior chart). |
+| P2    | Multimodal + Streamlit Demo    | complete (demo dry-run deferred) | All 5 plans closed 2026-05-02 (21 task commits + 5 SUMMARY commits on `main`). 14 / 14 Phase 2 requirements closed in code (CUE-01..06 + UI-01..08). Plan 02-05 shipped the wiring layer (`app.py` 411 → 736 lines): partner-input `st.form` for Enter-or-click, st.spinner-wrapped `pipeline.respond()` with st.error banner that preserves previous candidates, three-candidate row with primary Accept buttons routing top-evidence-bucket through `accept_feedback` (open-domain guarded), inspector panel (intent chip + cue constraint + top-3 evidence + 5 same-token latency chips + bucket-prior bar chart locked to family→medical→daily_routine→preferences→social), all UI-SPEC hex codes pinned by semantic role (issue #7 closure), `_reset_session` amended to also clear `_last_query` (issue #6 closure). Closed UI-04, UI-05, UI-06, UI-07. 12 pre-gate automated checks all green; combined offline pytest sweep green at 52 passed / 3 skipped (no regression vs Plan 02-04 baseline). **Manual demo dry-run (Task 3) DEFERRED at user request -- rolled forward to the May 5 in-class dry-run window.** |
 | P3    | Bonus Features                 | not started |                                                                                     |
 | P4    | Evaluation + Ablations         | not started |                                                                                     |
 | P5    | Paper + Video + Submission     | not started |                                                                                     |
@@ -109,26 +109,102 @@ From `Milestone2/AAC_Milestone2_Baseline.ipynb` and `milestone2_devchira_v1.pdf`
   issues #1 / #4 passes). Combined offline pytest sweep remains
   green: 52 passed, 3 skipped (no regression). Closed UI-01, UI-02,
   UI-03, UI-08.
-- Phase 2 reqs status after 02-04:
-  - Closed: CUE-01..06 (all 6 CUE) + UI-01, UI-02, UI-03, UI-08 (4 of 8 UI).
-  - Pending: UI-04, UI-05, UI-06, UI-07 (Plan 02-05 -- partner-input
-    form + candidates + inspector + bucket-prior chart + reset wiring).
-- Demo-day caveat (flagged for May 5 dry-run): the local Python
-  install raises AttributeError on `import cv2` (protobuf version
-  mismatch). When the demo runs LIVE-mode actually fails -- the
-  @st.cache_resource factory catches the canonical RuntimeError, the
-  _pending_cue_mode FOLD downgrades the radio to "Simulated cue log",
-  and the yellow warning banner explains why. SIMULATED mode is the
-  safe default for the in-class demo per CONTEXT.md `<specifics>`
-  "Test strategy". Fix the protobuf separately on May 5 if LIVE is
-  needed.
+- Plan 02-05 closed 2026-05-02 (code-complete; manual demo dry-run
+  deferred): Streamlit wiring + inspector + bucket-prior bar chart
+  shipped. SUMMARY:
+  `.planning/phases/02-multimodal-streamlit-demo/02-05-SUMMARY.md`.
+  Two task commits on `main`: 0b3ad52 (feat: wire partner-input form,
+  3-candidate row, accept handler, _last_query reset -- issue #5 / #6
+  closures) and 95370ac (feat: add inspector panel with intent chip,
+  evidence rows, latency chips, bucket-prior bar chart -- issue #7
+  closure). `app.py` 411 → 736 lines (+325). All 12 pre-gate automated
+  checks green: ast.parse OK; 5 helper functions present exactly once
+  (_on_submit at 378 / _render_candidates at 426 / _on_accept at 450 /
+  _render_inspector at 566 / _render_bucket_prior_chart at 652);
+  single canonical `from pipeline.orchestrator import accept_feedback,
+  reset_priors, snapshot_priors` line; 13 hex-pin-by-role context-aware
+  grep checks (intent / latency / bucket / fallback border) all return
+  exactly 1; bar-chart x-axis iterates `pl_config.BUCKETS` (locked
+  order family → medical → daily_routine → preferences → social);
+  latency thresholds sourced from `p_config.LATENCY_GREEN_MS=6000` /
+  `p_config.LATENCY_YELLOW_MS=8000` (no inlined ms literals);
+  `CUE_FRESHNESS_MS / 1000.0` used for the freshness override at
+  submit; `st.spinner("Generating candidates…")` wraps `respond()`
+  exactly once; `st.error` path keeps `last_response` intact (previous
+  candidates remain visible); `_reset_session` extended in place to
+  also pop `_last_query` (issue #6); 0 third-party Streamlit
+  components; headless boot smoke clean (`/_stcore/health` → ok in 1
+  s; zero `StreamlitAPIException`; zero `Traceback.*app\.py`).
+  Combined offline pytest sweep: 52 passed, 3 skipped, 45.08 s --
+  matches Plan 02-04 baseline exactly (no regression). Closed UI-04,
+  UI-05, UI-06, UI-07.
+- **Task 3 of Plan 02-05 (manual demo dry-run gate -- the 6 ROADMAP
+  §Phase 2 success criteria + UI-SPEC visual checks) DEFERRED at user
+  request.** Rolled forward to the May 5 in-class dry-run window
+  before the May 6 in-class demo slot. Re-runnable via
+  `streamlit run app.py` (or `python3 -m streamlit run app.py` on
+  this machine) per the verification protocol from the human-verify
+  checkpoint. Walkthrough script lives in 02-05-PLAN.md
+  `<task type="checkpoint:human-verify">` `<how-to-verify>` and
+  covers all 6 ROADMAP success criteria + bar-chart x-axis order
+  visual confirmation + open-domain empty-state copy + forced-
+  exception path + zero-StreamlitAPIException regression check (issues
+  #1 / #4) + Reset-then-resubmit regression check (issue #6) +
+  whole-widget radio-disable visual confirmation. The static surface
+  is fully covered by the 12 automated pre-gate checks; the manual
+  walkthrough is the live UI confirmation that the static gates
+  cannot replace.
+- Demo-day caveat (carried from Plan 02-04, flagged for May 5
+  dry-run): the local Python install raises AttributeError on
+  `import cv2` (protobuf version mismatch). When the demo runs
+  LIVE-mode actually fails -- the @st.cache_resource factory catches
+  the canonical RuntimeError, the _pending_cue_mode FOLD downgrades
+  the radio to "Simulated cue log", and the yellow warning banner
+  explains why. SIMULATED mode is the safe default for the in-class
+  demo per CONTEXT.md `<specifics>` "Test strategy". Fix the protobuf
+  separately on May 5 if LIVE is needed for the in-class demo;
+  otherwise no action is required.
+- Phase 2 reqs status after 02-05:
+  - Closed: CUE-01..06 (all 6 CUE) + UI-01..08 (all 8 UI). **14 / 14**
+    Phase 2 requirements closed in code.
+  - Pending: none.
+- Phase 2 cumulative commit footprint on `main`:
+  - 02-01 (4): d6397b4, a965c89, f7f518e, ed27844 + ff2e63a (SUMMARY)
+  - 02-02 (8): 56a8af4, 7ccb948, 7568de9, 7d2a0dd, 0171c71, d8f772a,
+    aa66d35, 262f92c + 5c3fd21 (SUMMARY)
+  - 02-03 (2): c2b4780, b19c5dc + cff9473 (SUMMARY)
+  - 02-04 (3): 581fd94, dd44621, e3cdf97 + aeaf05c (SUMMARY)
+  - 02-05 (2): 0b3ad52, 95370ac + 854f8e9 (SUMMARY)
 
 ## Next Action
 
-Run `/gsd-execute-phase 2` to continue Phase 2 with Plan 02-05
-(Wiring + inspector -- partner-input form, 3-candidate row, inspector
-panel, bucket-prior chart, accept-button feedback wiring). Closes
-UI-04, UI-05, UI-06, UI-07. Wave 5.
+1. **(Blocking before in-class)** Run the deferred manual demo
+   dry-run on May 5: walk all 6 ROADMAP §Phase 2 success criteria +
+   the additional UI-SPEC visual checks (bar-chart x-axis order, open-
+   domain empty-state copy, forced-exception path, Reset-then-resubmit
+   regression check, whole-widget radio-disable visualisation, zero
+   StreamlitAPIException over the entire walkthrough). Walkthrough
+   script in 02-05-PLAN.md `<task type="checkpoint:human-verify">`.
+2. (Optional, if LIVE mode is wanted for the in-class demo) Fix the
+   local cv2 / protobuf install separately on May 5. SIMULATED mode
+   is the safe default per CONTEXT.md "Test strategy".
+3. Run `/gsd-verify-phase 2` (or equivalent verifier) to confirm the
+   14 / 14 Phase 2 requirements are properly closed and the
+   dependency graph between plans 02-01..05 is intact. The deferred
+   demo dry-run will appear as a known followup; the verifier should
+   accept the `complete-with-followups` posture for Plan 02-05.
+4. Then run `/gsd-execute-phase 3` to start Phase 3 (BONUS) — BON-01
+   latency fallback, BON-02 candidate-selection feedback, BON-03
+   gaze-based retrieval, BON-04 voice/gesture conflict resolution.
+
+## Followups
+
+- **Plan 02-05 Task 3 (manual demo dry-run) DEFERRED to May 5** at
+  user request. Must be exercised before the May 6 in-class demo. See
+  `## Phase 2 progress` for the walkthrough script pointer.
+- **cv2 protobuf install (carried from Plan 02-04).** Fix only if
+  LIVE webcam mode is wanted for the in-class demo; otherwise the
+  SIMULATED fallback ships clean.
 
 ---
-*Last updated: 2026-05-02 after Plan 02-04 (Streamlit shell) shipped.*
+*Last updated: 2026-05-02 after Plan 02-05 (wiring + inspector + bucket-prior chart) shipped code-complete with the manual demo dry-run deferred to May 5.*
