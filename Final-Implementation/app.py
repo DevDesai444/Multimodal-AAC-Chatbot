@@ -470,6 +470,217 @@ def _on_accept(n: int, response_text: str, top_bucket: Optional[str]) -> None:
     st.rerun()
 
 
+# ---- inspector helpers (UI-06) ----
+
+# Pinned hex codes (UI-SPEC §Color). Each token below is bound to its
+# semantic role in a dictionary literal so a context-aware grep can verify
+# the role↔hex mapping is intact (issue #7 fix).
+_INTENT_HEX = {
+    "personal":    "#1E40AF",
+    "contextual":  "#0E7490",
+    "open-domain": "#6B7280",
+}
+_INTENT_FALLBACK_BORDER = "#B45309"
+
+_LATENCY_HEX = {
+    "green":   ("#16A34A", "#FFFFFF"),
+    "yellow":  ("#F59E0B", "#1F2937"),
+    "red":     ("#DC2626", "#FFFFFF"),
+    "pending": ("#E5E7EB", "#6B7280"),
+}
+
+_BUCKET_HEX = {
+    "family":        ("#0072B2", "#FFFFFF"),
+    "medical":       ("#D55E00", "#FFFFFF"),
+    "daily_routine": ("#009E73", "#FFFFFF"),
+    "preferences":   ("#CC79A7", "#FFFFFF"),
+    "social":        ("#F0E442", "#1F2937"),
+}
+
+
+def _latency_token(total_ms: int) -> str:
+    """Map a total latency in ms to one of {green, yellow, red}.
+
+    Thresholds are pulled from p_config (LATENCY_GREEN_MS = 6000,
+    LATENCY_YELLOW_MS = 8000) — never inlined.
+    """
+    if total_ms < p_config.LATENCY_GREEN_MS:
+        return "green"
+    if total_ms < p_config.LATENCY_YELLOW_MS:
+        return "yellow"
+    return "red"
+
+
+def _intent_chip_html(class_: str, confidence: float, fallback: bool) -> str:
+    """Render the intent chip pill.
+
+    Per UI-SPEC: when intent_fallback_used is True, render the base
+    intent color AND overlay an amber 2px left border — do NOT replace
+    the base color, since fallback is orthogonal to which class was
+    returned.
+    """
+    bg = _INTENT_HEX.get(class_, "#6B7280")
+    suffix = " <i>(fallback)</i>" if fallback else ""
+    border_css = (
+        f"border-left: 2px solid {_INTENT_FALLBACK_BORDER};"
+        if fallback
+        else ""
+    )
+    return (
+        f"<span style='display:inline-block;padding:4px 10px;border-radius:6px;"
+        f"font-family:Roboto Mono, monospace;font-size:13px;color:#FFFFFF;"
+        f"background:{bg};{border_css}'>"
+        f"{class_} ({confidence:.2f}){suffix}</span>"
+    )
+
+
+def _latency_chip_html(stage: str, ms: int, token: str) -> str:
+    """One latency chip pill ({stage} {ms}ms) coloured by `token`."""
+    bg, fg = _LATENCY_HEX[token]
+    return (
+        f"<span style='display:inline-block;margin-right:8px;padding:4px 10px;"
+        f"border-radius:6px;font-family:Roboto Mono, monospace;font-size:13px;"
+        f"background:{bg};color:{fg};'>"
+        f"{stage} {ms}ms</span>"
+    )
+
+
+def _evidence_row_html(n: int, ev: dict) -> str:
+    """One evidence row — left-edge bucket-coloured border + score + snippet."""
+    bucket = ev.get("bucket", "")
+    bg, fg = _BUCKET_HEX.get(bucket, ("#9CA3AF", "#FFFFFF"))
+    text = (ev.get("text") or "")[:80]
+    score = float(ev.get("score") or 0.0)
+    return (
+        f"<div style='border-left: 4px solid {bg};padding:8px 12px;"
+        f"margin-bottom:12px;background:#F5F7FA;border-radius:4px;'>"
+        f"<div style='font-family:Roboto Mono, monospace;font-size:13px;"
+        f"color:#1F2937;'>"
+        f"{n}. [<span style='color:{bg};font-weight:600;'>{bucket}</span>]"
+        f" &nbsp;score {score:.3f}</div>"
+        f"<div style='font-size:14px;color:#1F2937;margin-top:4px;'>"
+        f"{text}…</div></div>"
+    )
+
+
+def _render_inspector(last: dict) -> None:
+    """Inspector panel (UI-06).
+
+    Order is fixed: Intent (chip + confidence + fallback flag) →
+    Cue constraint → Top-3 evidence → 5 latency chips → Bucket priors
+    bar chart. UI-SPEC explicitly forbids collapsing this panel into a
+    Streamlit expander widget — it is the demo's main read surface.
+    """
+    st.subheader("Inspector")
+    with st.container(border=True):
+        # Intent chip (UI-SPEC §Copywriting "Inspector — intent line")
+        cls = last["intent_class"]
+        conf = float(last["intent_confidence"])
+        fb = bool(last["intent_fallback_used"])
+        st.markdown(
+            f"<div style='font-size:14px;font-weight:600;color:#1F2937;'>"
+            f"Intent:</div>"
+            f"{_intent_chip_html(cls, conf, fb)}",
+            unsafe_allow_html=True,
+        )
+
+        # Cue constraint
+        cue_constraint = last.get("cue_constraint") or ""
+        if cue_constraint:
+            cc_text = f'Cue constraint: "{cue_constraint}"'
+        else:
+            cc_text = "Cue constraint: — (no constraint applied)"
+        st.markdown(
+            f"<div style='margin-top:12px;font-size:14px;color:#1F2937;'>"
+            f"{cc_text}</div>",
+            unsafe_allow_html=True,
+        )
+
+        # Top-3 evidence
+        st.markdown(
+            "<div style='margin-top:16px;font-size:14px;font-weight:600;'>"
+            "Top-3 evidence</div>",
+            unsafe_allow_html=True,
+        )
+        evidence = last.get("evidence") or []
+        if cls == "open-domain":
+            st.markdown(
+                "<div style='color:#6B7280;font-size:14px;'>"
+                "No personal evidence used (open-domain query — generation "
+                "runs on profile + general knowledge only).</div>",
+                unsafe_allow_html=True,
+            )
+        elif last.get("no_evidence"):
+            st.markdown(
+                "<div style='color:#B45309;font-size:14px;'>"
+                f"No matching memory found above the evidence floor "
+                f"(τ = {pl_config.EVIDENCE_FLOOR}). The model was prompted "
+                "to acknowledge this rather than guess.</div>",
+                unsafe_allow_html=True,
+            )
+        else:
+            for n, ev in enumerate(evidence[:3], start=1):
+                st.markdown(_evidence_row_html(n, ev), unsafe_allow_html=True)
+
+        # Latency chips
+        st.markdown(
+            "<div style='margin-top:16px;font-size:14px;font-weight:600;'>"
+            "Latency</div>",
+            unsafe_allow_html=True,
+        )
+        lat = last["latency_ms"]
+        total = int(lat["total"])
+        token = _latency_token(total)
+        chips = "".join(
+            _latency_chip_html(stage, int(lat[stage]), token)
+            for stage in ("router", "retrieve", "rerank", "generate", "total")
+        )
+        st.markdown(
+            f"<div style='display:flex;flex-wrap:wrap;'>{chips}</div>",
+            unsafe_allow_html=True,
+        )
+
+        # Bucket priors bar chart
+        st.markdown(
+            "<div style='margin-top:16px;font-size:14px;font-weight:600;'>"
+            "Bucket priors</div>",
+            unsafe_allow_html=True,
+        )
+        _render_bucket_prior_chart(st.session_state["persona_id"])
+
+
+def _render_bucket_prior_chart(persona_id: str) -> None:
+    """Bar chart with locked x-axis order (UI-SPEC §Bar chart styling).
+
+    The order MUST iterate pl_config.BUCKETS exactly:
+        family → medical → daily_routine → preferences → social
+    Do NOT alphabetise. snapshot_priors() may return the dict in
+    any order; we re-key it via pl_config.BUCKETS to enforce the
+    order on the x-axis.
+    """
+    priors = snapshot_priors(persona_id)
+    # UI-SPEC locks the order (no alpha-sort)
+    ordered = {b: float(priors.get(b, 1.0)) for b in pl_config.BUCKETS}
+    try:
+        import pandas as pd
+        df = pd.DataFrame(
+            {"bucket": list(ordered.keys()), "prior": list(ordered.values())}
+        )
+        st.bar_chart(df, x="bucket", y="prior", height=220)
+    except Exception:
+        # Fallback: render as a horizontal text list (still color-coded)
+        for b, p in ordered.items():
+            bg, fg = _BUCKET_HEX[b]
+            st.markdown(
+                f"<div style='display:flex;align-items:center;'>"
+                f"<span style='display:inline-block;width:120px;color:{bg};"
+                f"font-weight:600;'>{b}</span>"
+                f"<span style='font-family:Roboto Mono, monospace;'>"
+                f"{p:.2f}</span></div>",
+                unsafe_allow_html=True,
+            )
+
+
 def _render_right(right) -> None:
     """Render app title, GROQ banner, partner-input form, candidates, inspector.
 
@@ -478,12 +689,6 @@ def _render_right(right) -> None:
     inside the text input triggers Submit. After submit, the candidates
     row + inspector render below; the empty-state copy only shows on
     the very first paint (before any submit).
-
-    NOTE (Plan 02-05 Task 1): _render_inspector is added by Task 2 of
-    this plan. The reference here is intentional and consistent with
-    the plan body — Python resolves names at call time, so the file
-    imports cleanly and the headless-boot smoke passes; the inspector
-    only renders after a submit, which Task 2 makes available.
     """
     with right:
         st.title("Multimodal AAC Demo")
