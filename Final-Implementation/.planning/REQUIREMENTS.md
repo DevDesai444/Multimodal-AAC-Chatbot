@@ -43,11 +43,11 @@ REQ-IDs use `<CAT>-<NN>` format. CAT codes:
 
 ### Multimodal cue + perception (CUE)
 
-- [ ] **CUE-01**: **MediaPipe hand-landmark detection** classifies frames into one of {`thumbs_up`, `thumbs_down`, `like` (open hand), `none`} via deterministic finger-state rules.
-- [ ] **CUE-02**: **MediaPipe face-mesh detection** classifies smile / head-nod / head-shake / neutral via mouth-corner uplift heuristic and head-pitch / yaw deltas across consecutive frames.
-- [ ] **CUE-03**: A debounce window (default 600 ms) collapses raw frame events into discrete cue events to avoid jitter.
+- [x] **CUE-01**: **MediaPipe hand-landmark detection** classifies frames into one of {`thumbs_up`, `thumbs_down`, `like` (open hand), `none`} via deterministic finger-state rules. *(Plan 02-02 — `perception.gesture_classifier.classify_hand`)*
+- [x] **CUE-02**: **MediaPipe face-mesh detection** classifies smile / head-nod / head-shake / neutral via mouth-corner uplift heuristic and head-pitch / yaw deltas across consecutive frames. *(Plan 02-02 — `perception.affect_classifier.AffectClassifier`)*
+- [x] **CUE-03**: A debounce window (default 600 ms) collapses raw frame events into discrete cue events to avoid jitter. *(Plan 02-02 — `perception.debounce.debounce`)*
 - [ ] **CUE-04**: The cue resolver maps each cue event to a stylistic constraint string by reading the active persona's `cue_calibration` profile. Cues with no calibration map to `"no constraint"`.
-- [ ] **CUE-05**: A simulated-cue fallback mode (reading from a JSONL log, as in Milestone 2) is selectable via the UI toggle, and is the only mode used during headless evaluation.
+- [x] **CUE-05**: A simulated-cue fallback mode (reading from a JSONL log, as in Milestone 2) is selectable via the UI toggle, and is the only mode used during headless evaluation. *(Plan 02-02 — `perception.simulated_cue.SimulatedCueSource`)*
 - [ ] **CUE-06**: Cue events are timestamped and aligned to the most recent partner utterance within a 2 s window for the prompt composer.
 
 ### Response generation (GEN)
@@ -145,11 +145,11 @@ A requirement is "done" when:
 | GEN-02    | P1    | open   |
 | GEN-03    | P1    | open   |
 | GEN-04    | P1    | open   |
-| CUE-01    | P2    | open   |
-| CUE-02    | P2    | open   |
-| CUE-03    | P2    | open   |
+| CUE-01    | P2    | done (02-02) |
+| CUE-02    | P2    | done (02-02) |
+| CUE-03    | P2    | done (02-02) |
 | CUE-04    | P2    | open   |
-| CUE-05    | P2    | open   |
+| CUE-05    | P2    | done (02-02) |
 | CUE-06    | P2    | open   |
 | UI-01     | P2    | open   |
 | UI-02     | P2    | open   |

@@ -18,7 +18,7 @@
 | Phase | Name                           | Status      | Notes                                                                               |
 |-------|--------------------------------|-------------|-------------------------------------------------------------------------------------|
 | P1    | Pipeline Core                  | complete    | 5 plans, 17 commits, 16/16 reqs closed; smoke 6 passed / 3 skipped (network) in 22s |
-| P2    | Multimodal + Streamlit Demo    | in progress      | Plan 02-01 closed 2026-05-02 (4 commits, scaffold for `perception/` + Phase 2 deps). 4 plans remain (02-02..02-05). |
+| P2    | Multimodal + Streamlit Demo    | in progress      | Plans 02-01 + 02-02 closed 2026-05-02 (12 commits total). 02-02 shipped 4 pure-Python perception modules + 38 unit tests under TDD; closed CUE-01/02/03/05. 3 plans remain (02-03..02-05). |
 | P3    | Bonus Features                 | not started |                                                                                     |
 | P4    | Evaluation + Ablations         | not started |                                                                                     |
 | P5    | Paper + Video + Submission     | not started |                                                                                     |
@@ -64,20 +64,34 @@ From `Milestone2/AAC_Milestone2_Baseline.ipynb` and `milestone2_devchira_v1.pdf`
 ## Phase 2 progress (in flight)
 
 - Plan 02-01 closed 2026-05-02: perception scaffold + Phase 2 deps. SUMMARY:
-  `.planning/phases/02-multimodal-streamlit-demo/02-01-SUMMARY.md`. Reqs
-  partially covered (CUE-01, CUE-02, CUE-03, CUE-05, CUE-06 listed in plan
-  frontmatter; final REQ closure happens when Plan 02-02/02-03 ship the
-  classifier + debounce + simulated cue + live MediaPipe pipeline).
-- Phase 1 smoke remains green (`6 passed, 3 skipped`) — perception
-  scaffold introduced no regression in the sealed pipeline surface.
-- Lazy-import discipline verified: `import perception` does NOT pull in
-  `cv2` or `mediapipe`. Heavy CV deps stay deferred for Plans 02-03/04.
+  `.planning/phases/02-multimodal-streamlit-demo/02-01-SUMMARY.md`.
+- Plan 02-02 closed 2026-05-02: four pure-Python perception modules
+  (gesture_classifier, affect_classifier, debounce, simulated_cue) +
+  38 unit tests, all passing in 0.06 s. Closed CUE-01, CUE-02, CUE-03,
+  CUE-05. SUMMARY:
+  `.planning/phases/02-multimodal-streamlit-demo/02-02-SUMMARY.md`.
+  TDD red-green pairs visible in git log for every CUE-* module
+  (8 task commits: 56a8af4 / 7ccb948 / 7568de9 / 7d2a0dd / 0171c71 /
+  d8f772a / aa66d35 / 262f92c). Combined offline suite: 44 passed,
+  3 skipped (6 Phase 1 + 38 Phase 2 perception). Phase 1 smoke
+  regression remains green: `6 passed, 3 skipped`.
+- Lazy-import discipline verified after Wave 2: `import perception`
+  STILL does NOT pull in `cv2` or `mediapipe`. The four new modules
+  are pure-Python and contain zero `import cv2` / `import mediapipe`
+  / `import numpy` lines.
+- Phase 2 reqs status after 02-02:
+  - Closed: CUE-01, CUE-02, CUE-03, CUE-05.
+  - Pending: CUE-04 (Plan 02-03 — wires resolver into CueStream),
+    CUE-06 (Plan 02-03 — 2 s freshness window in CueStream),
+    UI-01..08 (Plans 02-04 + 02-05 — Streamlit shell + wiring).
 
 ## Next Action
 
-Run `/gsd-execute-phase 2` to continue Phase 2 with Plan 02-02
-(pure-Python perception modules + unit tests — gesture_classifier,
-affect_classifier, debounce, simulated_cue). Wave 2.
+Run `/gsd-execute-phase 2` to continue Phase 2 with Plan 02-03
+(live MediaPipe pipeline + CueStream — wires gesture/affect
+classifiers into a per-frame `cv2.VideoCapture` loop, debounces the
+producer-thread event stream, and supplies the SIMULATED branch via
+SimulatedCueSource). Wave 3.
 
 ---
-*Last updated: 2026-05-02 after Plan 02-01 (perception scaffold) shipped.*
+*Last updated: 2026-05-02 after Plan 02-02 (pure-Python perception modules) shipped.*
