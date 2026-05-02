@@ -191,6 +191,14 @@ Final-Implementation/
 All 14 mapped requirements pass; you can run an unscripted demo on your
 laptop without restarting the app.
 
+### Plans (5 plans, 5 waves)
+
+- [ ] 02-01-PLAN.md — Scaffold (requirements.txt append; perception/{__init__.py, types.py, config.py}). Wave 1.
+- [ ] 02-02-PLAN.md — Pure-Python perception modules + unit tests (perception/{gesture_classifier, affect_classifier, debounce, simulated_cue}.py + tests/test_*.py). Closes CUE-01, CUE-02, CUE-03, CUE-05. Wave 2.
+- [ ] 02-03-PLAN.md — Live MediaPipe pipeline + CueStream (perception/mediapipe_pipeline.py). Closes CUE-04, CUE-06; wires CUE-01..05. Wave 3.
+- [ ] 02-04-PLAN.md — Streamlit shell (.streamlit/config.toml, app.py — page config, persona dropdown, webcam tile, cue badge, mode toggle, banners, reset button). Closes UI-01, UI-02, UI-03, UI-08. Wave 4.
+- [ ] 02-05-PLAN.md — Wiring + inspector + bar chart (app.py — partner-input form, 3-candidate row, inspector panel, bucket-prior chart). Closes UI-04, UI-05, UI-06, UI-07. Wave 5.
+
 ---
 
 ## Phase 3 — Bonus Features

@@ -18,7 +18,7 @@
 | Phase | Name                           | Status      | Notes                                                                               |
 |-------|--------------------------------|-------------|-------------------------------------------------------------------------------------|
 | P1    | Pipeline Core                  | complete    | 5 plans, 17 commits, 16/16 reqs closed; smoke 6 passed / 3 skipped (network) in 22s |
-| P2    | Multimodal + Streamlit Demo    | ui-spec ready | UI-SPEC verified (6/6 dims, 0 BLOCK, 2 FLAG). Run `/gsd-plan-phase 2` next.       |
+| P2    | Multimodal + Streamlit Demo    | ready to execute | 5 plans / 5 waves; 14/14 reqs covered; checker passed iter 3/3. Run `/gsd-execute-phase 2`. |
 | P3    | Bonus Features                 | not started |                                                                                     |
 | P4    | Evaluation + Ablations         | not started |                                                                                     |
 | P5    | Paper + Video + Submission     | not started |                                                                                     |
@@ -63,13 +63,12 @@ From `Milestone2/AAC_Milestone2_Baseline.ipynb` and `milestone2_devchira_v1.pdf`
 
 ## Next Action
 
-Run `/gsd-plan-phase 2` to generate detailed PLAN.md for Phase 2
-(Multimodal + Streamlit Demo). UI design contract is now in place at
-`.planning/phases/02-multimodal-streamlit-demo/02-UI-SPEC.md` (6/6 dims
-verified, 2 non-blocking FLAGs). Phase 2 covers MediaPipe live perception
-(CUE-01..06) and the Streamlit demo app (UI-01..08), 14 requirements total.
-Phase 1's `respond()` is consumed verbatim; Phase 2 adds the live cue
-pipeline and the UI shell.
+Run `/gsd-execute-phase 2` to build Phase 2 (Multimodal + Streamlit Demo).
+5 plans in 5 waves, 14/14 reqs covered (CUE-01..06, UI-01..08), plan-checker
+passed on iteration 3/3 (4 blockers + 7 warnings resolved across two
+revisions; final pass on the cue_mode FOLD acceptance criterion).
+Plan 02-04 is autonomous (headless `streamlit run` smoke); Plan 02-05 ends
+in a manual demo gate (the May 6 unscripted-demo dry-run script).
 
 ---
-*Last updated: 2026-05-01 after Phase 2 UI-SPEC approval (`8f3cdde`).*
+*Last updated: 2026-05-01 after Phase 2 plans approved (5 PLAN.md files).*
