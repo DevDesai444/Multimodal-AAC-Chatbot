@@ -10,6 +10,12 @@ Implements:
     CUE-05 wiring  : mode='SIMULATED' uses SimulatedCueSource
     CUE-06         : freshness window CUE_FRESHNESS_MS = 2000 ms;
                      older cues override to 'neutral' on read
+    D-19         : NEW camera_index kwarg accepted by __init__; threaded
+                   through to cv2.VideoCapture in _preflight + _live_loop.
+                   Falls back to config.WEBCAM_INDEX when None.
+    D-21         : NEW is_healthy() returns False if no event has fired
+                   within STREAM_HEALTH_WINDOW_S = 2.0 s since start().
+                   Drives Plan 02-09's automatic stall banner.
 
 All cv2 / mediapipe imports are deferred inside the LIVE branch so
 `from perception.mediapipe_pipeline import CueStream` is safe on a
@@ -82,6 +88,8 @@ class CueStream:
         self,
         mode: Mode,
         persona_id: str,
+        *,
+        camera_index: Optional[int] = None,
         simulated_path: Optional[str] = None,
     ) -> None:
         if mode not in ("LIVE", "SIMULATED"):
@@ -91,6 +99,10 @@ class CueStream:
         self.mode: Mode = mode
         self.persona_id = persona_id
         self.simulated_path = simulated_path
+        # D-19: runtime-supplied camera index; falls back to config.WEBCAM_INDEX when None.
+        self._camera_index: int = camera_index if camera_index is not None else config.WEBCAM_INDEX
+        # D-21: timestamp (ms) of start() call so is_healthy() has a startup-grace anchor.
+        self._start_ts_ms: Optional[int] = None
 
         self._queue: queue.Queue[CueEvent] = queue.Queue(
             maxsize=config.CUE_QUEUE_MAX
@@ -115,8 +127,7 @@ class CueStream:
 
     # ---- preflight ----
 
-    @staticmethod
-    def _preflight_live_imports() -> None:
+    def _preflight_live_imports(self) -> None:
         """Raise RuntimeError with the canonical message if cv2 / mediapipe / camera unavailable.
 
         This MUST raise -- not log-and-return -- so app.py's
@@ -152,12 +163,12 @@ class CueStream:
         #    own thread without contention.
         cap = None
         try:
-            cap = cv2.VideoCapture(config.WEBCAM_INDEX)
+            cap = cv2.VideoCapture(self._camera_index)
             opened = cap.isOpened()
         except Exception as e:  # cv2 can raise on macOS / permissions
             raise RuntimeError(
                 f"MediaPipe live mode unavailable: cv2.VideoCapture("
-                f"{config.WEBCAM_INDEX}) raised {type(e).__name__}: {e}. "
+                f"{self._camera_index}) raised {type(e).__name__}: {e}. "
                 f"Grant camera permission or use Simulated mode."
             ) from e
         finally:
@@ -169,7 +180,7 @@ class CueStream:
         if not opened:
             raise RuntimeError(
                 f"MediaPipe live mode unavailable: cv2.VideoCapture("
-                f"{config.WEBCAM_INDEX}) could not open the camera. "
+                f"{self._camera_index}) could not open the camera. "
                 f"Check that the lid is open / a webcam is connected / "
                 f"camera permission is granted, or use Simulated mode."
             )
@@ -187,6 +198,7 @@ class CueStream:
             daemon=True,
         )
         self._stop_evt.clear()
+        self._start_ts_ms = int(time.time() * 1000)  # D-21: anchor for is_healthy() startup grace
         self._thread.start()
 
     def stop(self, timeout_s: float = 1.0) -> None:
@@ -207,6 +219,37 @@ class CueStream:
         """
         with self._latest_lock:
             return self._latest_label is not None
+
+    def is_healthy(self) -> bool:
+        """D-21 stream-health probe.
+
+        Returns False when:
+          - Producer thread has not started (no `start()` call yet), OR
+          - More than STREAM_HEALTH_WINDOW_S seconds have elapsed since the
+            last event fired, OR
+          - More than STREAM_HEALTH_WINDOW_S seconds have elapsed since
+            start() was called AND no event has yet fired (startup-grace window).
+
+        Returns True when an event has fired recently OR the stream is still
+        inside its startup-grace window.
+
+        Streamlit's app.py (Plan 02-09) polls this at the same cadence as
+        latest_cue() and surfaces a yellow "Live stream stalled — click ↻
+        Restart stream." banner whenever it returns False.
+        """
+        if self._thread is None or not self._thread.is_alive():
+            return False
+        now_ms = int(time.time() * 1000)
+        window_ms = int(config.STREAM_HEALTH_WINDOW_S * 1000)
+        with self._latest_lock:
+            last_ts = self._latest_ts_ms
+            start_ts = self._start_ts_ms
+        if last_ts is not None:
+            return (now_ms - last_ts) <= window_ms
+        # No event yet — give the producer the startup grace window.
+        if start_ts is None:
+            return False
+        return (now_ms - start_ts) <= window_ms
 
     def latest_cue(self) -> tuple[str, float]:
         """Drain queue, update cache, and return (label, age_seconds).
@@ -319,13 +362,13 @@ class CueStream:
             _logger.error("Live mode dependency vanished post-preflight: %s", e)
             return
 
-        cap = cv2.VideoCapture(config.WEBCAM_INDEX)
+        cap = cv2.VideoCapture(self._camera_index)
         if not cap.isOpened():
             # Should be unreachable post-preflight; defend anyway.
             _logger.error(
                 "Live mode camera vanished post-preflight: cv2.VideoCapture(%d) "
                 "could not open the camera.",
-                config.WEBCAM_INDEX,
+                self._camera_index,
             )
             cap.release()
             return
