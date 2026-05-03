@@ -3,7 +3,7 @@ gsd_state_version: 1.0
 milestone: v1.5
 milestone_name: milestone
 status: unknown
-last_updated: "2026-05-02T23:02:13.778Z"
+last_updated: "2026-05-02T19:50:00.000Z"
 progress:
   total_phases: 2
   completed_phases: 2
@@ -32,7 +32,7 @@ progress:
 | Phase | Name                           | Status      | Notes                                                                               |
 |-------|--------------------------------|-------------|-------------------------------------------------------------------------------------|
 | P1    | Pipeline Core                  | complete    | 5 plans, 17 commits, 16/16 reqs closed; smoke 6 passed / 3 skipped (network) in 22s |
-| P2    | Multimodal + Streamlit Demo    | **superseded — replan in flight** (pivot 2026-05-02) | 5 plans shipped code-complete on `main`, but the **product surface** (3 hardcoded personas) was rejected by the owner during `/gsd-verify-work 2`. Owner pivoted to a folder-driven AAC product (each AAC user = a local folder named after them; runtime ingestion of mixed file types; production-polish bar). Existing Phase 2 commits (perception layer, Streamlit shell, CueStream FOLD pattern, candidate/inspector wiring) are reusable scaffolding; the persona-binding + data layer + persona dropdown are not. UAT findings preserved in `02-HUMAN-UAT.md` (Test 1 stuck-camera + iPhone-Continuity-Camera bug; Test 3 scope-change). Next: re-discuss Phase 2 around the new product, then replan + re-execute. |
+| P2    | Multimodal + Streamlit Demo    | **ready to execute (post-pivot replan)** 2026-05-02 | 10 PLAN.md files across 4 execution waves (W0 BLOCKING protobuf → W1 5-parallel → W2 2-parallel → W3 app.py → W4 manual gate). All 14 reqs (CUE-01..06, UI-01..08) claimed; all 23 D-decisions (D-01..D-23) covered in plan must_haves; verification PASSED on iteration 2/3 (2 prior blockers — orchestrator allowlist + load_profile abs_path resolution — closed via Plan 02-07 Tasks 1-6 registry pattern). Pre-pivot Phase 2 code on `main` (perception/*, app.py shell scaffolding, pipeline/*) survives untouched per `<code_context>` survives-vs-replaces map; CUE-01..06 stay closed. Next: `/clear` → `/gsd-execute-phase 2`. |
 | P3    | Bonus Features                 | not started |                                                                                     |
 | P4    | Evaluation + Ablations         | not started |                                                                                     |
 | P5    | Paper + Video + Submission     | not started |                                                                                     |
@@ -203,43 +203,39 @@ From `Milestone2/AAC_Milestone2_Baseline.ipynb` and `milestone2_devchira_v1.pdf`
 
 ## Next Action
 
-**Phase 2 re-discussed 2026-05-02 (post-pivot).** New `02-CONTEXT.md`
-written and committed (`77a51d5`). Persona dropdown removed entirely
-from the product — folder name = person name; the picker IS the
-person-selector. 23 implementation decisions captured (D-01..D-23)
-covering folder-picker UX + persistence, mixed-format ingest with
-LLM-classify-into-5-buckets, cue-calibration defaults + per-cue merge,
-camera selection + ↻ Restart-stream + producer health flag. Demo
-path: **LIVE primary for May 6** (user accepted the protobuf-fix
-risk); SIMULATED stays as automatic runtime safety net via the
-existing FOLD pattern.
+**Phase 2 replan complete 2026-05-02 (post-pivot).** 10 PLAN.md files
+written across 4 execution waves; `gsd-plan-checker` PASSED on
+revision iteration 2/3. The 2 prior-pass blockers (`pipeline/orchestrator.py`
+PERSONA_IDS allowlist guard at lines 78-81; `pipeline/data_loader.load_profile`
+inability to resolve abs_paths outside `data/`) are closed via Plan
+02-07's registry pattern (new `register_folder(slug, abs_path)` +
+`_resolve_folder(slug)` in `pipeline/data_loader.py`; allowlist guard
+removed; orchestrator delegates validation to `load_profile`). All 5
+warnings (wave reassignments, `02-09` depends_on completeness, macOS
+camera friendly-name detection via `system_profiler SPCameraDataType`,
+D-XX traceability in 02-07 `must_haves`, per-pass `ast.parse`
+acceptance_criterion on 02-09 Task 3) closed.
 
-Captured in:
+### Wave structure
 
-- `CLAUDE.md` (hard rules — folder-driven product surface; camera
-  selection in UI; in-app retry control; old impl folder OOS).
-- `.planning/PROJECT.md` (Personas section rewritten as
-  "Product surface — folder-driven AAC" + "Eval fixtures").
-- `feedback_product_is_folder_driven.md` (auto-memory; persists across
-  `/clear`).
-- `.planning/phases/02-multimodal-streamlit-demo/02-HUMAN-UAT.md`
-  (Test 1 stuck-camera issue + Test 3 scope-change request committed).
-- `.planning/phases/02-multimodal-streamlit-demo/02-CONTEXT.md`
-  (post-pivot; supersedes the 2026-05-01 pre-pivot context).
-- `.planning/phases/02-multimodal-streamlit-demo/02-DISCUSSION-LOG.md`
-  (audit trail — all alternatives + the user's free-text "no persona
-  dropdown" directive).
+| Wave | Plans | What it builds |
+|------|-------|----------------|
+| 0    | 02-01 | BLOCKING protobuf / cv2 / mediapipe alignment (D-23; manual install + verify, autonomous: false) |
+| 1    | 02-02, 02-03, 02-04, 02-05, 02-08 | Data fixture migration; `cue_resolver` DEFAULT_CUE_CALIBRATION + per-cue merge (D-15..D-18); `bucket_classifier` (D-08); 4 chunkers (D-10); `CueStream.is_healthy()` + `camera_index` kwarg + `perception/camera_enum.py` (D-19, D-20, D-21) |
+| 2    | 02-06, 02-07 | `pipeline/ingest.py` orchestration + `.aac_index.json` cache (D-11..D-14); `data_loader` + `retrieval` rebind to per-folder + orchestrator allowlist removal + folder registry seed (D-01, D-04, D-05, D-13, D-17) |
+| 3    | 02-09 | `app.py` rewrite — folder picker + hero header + camera selectbox + ↻ Restart stream + ingest progress + first-run picker-only screen + register_folder seeding (D-01..D-07, D-12, D-19, D-20, D-22) |
+| 4    | 02-10 | Lazy-import regression + headless boot smoke + extended May 5 manual dry-run gate (covers existing 8 visual items + 8 new picker/camera/ingest items from `02-HUMAN-UAT.md`) |
 
 ### Recommended sequence
 
-1. **`/clear`** — flush discuss-phase context.
-2. **`/gsd-plan-phase 2`** — replan around the new context. Plan must
-   cover the 10-step build order in `02-CONTEXT.md` `<specifics>`;
-   protobuf fix is a BLOCKING pre-task per D-23.
-3. **`/gsd-execute-phase 2`** — ship the pivoted Phase 2.
-4. **`/gsd-verify-work 2`** — re-run UAT (extending the deferred Plan
-   02-05 Task 3 walkthrough with the new picker / camera flows).
-5. Then resume Phase 3 (BONUS) → Phase 4 (Eval; uses the 3 fixture
+1. **`/clear`** — flush plan-phase context.
+2. **`/gsd-execute-phase 2`** — ship the pivoted Phase 2 wave-by-wave
+   (Wave 0 protobuf fix is interactive; Waves 1-3 autonomous; Wave 4
+   gate is the May 5 manual dry-run walkthrough).
+3. **`/gsd-verify-work 2`** — re-run UAT (extends the deferred Plan
+   02-05 Task 3 walkthrough with the new picker / camera flows from
+   `02-HUMAN-UAT.md` Gaps section).
+4. Then resume Phase 3 (BONUS) → Phase 4 (Eval; uses the 3 fixture
    folders) → Phase 5 (Paper + Video + Submission).
 
 ### What survives the pivot (do NOT throw away)
