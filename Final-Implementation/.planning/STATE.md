@@ -3,7 +3,7 @@ gsd_state_version: 1.0
 milestone: v1.5
 milestone_name: milestone
 status: unknown
-last_updated: "2026-05-02T19:50:00.000Z"
+last_updated: "2026-05-02T22:00:00.000Z"
 progress:
   total_phases: 2
   completed_phases: 2
@@ -32,7 +32,7 @@ progress:
 | Phase | Name                           | Status      | Notes                                                                               |
 |-------|--------------------------------|-------------|-------------------------------------------------------------------------------------|
 | P1    | Pipeline Core                  | complete    | 5 plans, 17 commits, 16/16 reqs closed; smoke 6 passed / 3 skipped (network) in 22s |
-| P2    | Multimodal + Streamlit Demo    | **ready to execute (post-pivot replan)** 2026-05-02 | 10 PLAN.md files across 4 execution waves (W0 BLOCKING protobuf → W1 5-parallel → W2 2-parallel → W3 app.py → W4 manual gate). All 14 reqs (CUE-01..06, UI-01..08) claimed; all 23 D-decisions (D-01..D-23) covered in plan must_haves; verification PASSED on iteration 2/3 (2 prior blockers — orchestrator allowlist + load_profile abs_path resolution — closed via Plan 02-07 Tasks 1-6 registry pattern). Pre-pivot Phase 2 code on `main` (perception/*, app.py shell scaffolding, pipeline/*) survives untouched per `<code_context>` survives-vs-replaces map; CUE-01..06 stay closed. Next: `/clear` → `/gsd-execute-phase 2`. |
+| P2    | Multimodal + Streamlit Demo    | **8/10 plans shipped on `main` (post-pivot)** 2026-05-02 | Waves 1-3 executed in this session: 02-02 (data fixtures per-folder), 02-03 (cue_resolver DEFAULT_CUE_CALIBRATION + per-cue merge), 02-04 (bucket_classifier Groq one-shot), 02-05 (4 chunkers + pypdf/python-docx pins), 02-06 (pipeline/ingest.py orchestration + .aac_index.json cache), 02-07 (data_loader/retrieval/orchestrator rebind + folder registry — closes BLOCKER 1 + BLOCKER 2 from plan-checker), 02-08 (CueStream is_healthy + camera_index kwarg + perception/camera_enum.py for macOS FaceTime preference), 02-09 (app.py rewrite 736→1135 lines: folder picker + hero header + camera selectbox + ↻ Restart stream + ingest progress + first-run picker-only screen + 3 FOLD shadow keys + register_folder seeded on bind AND boot). Final pytest sweep: **185 passed, 3 skipped**. Headless boot smoke green (health=ok in 10s; 0 StreamlitAPIException; 0 traceback). Lazy-import discipline preserved. 13 hex-pin grep regression from Plan 02-05 still green. Zero third-party Streamlit components. **DEFERRED**: Plan 02-01 (Wave 0 protobuf/cv2/mediapipe pin — `import cv2` already works locally; user owns pre-demo verification) and Plan 02-10 (Wave 4 May 5 manual dry-run gate — extends original deferred Plan 02-05 Task 3 walkthrough with picker/camera/ingest items). |
 | P3    | Bonus Features                 | not started |                                                                                     |
 | P4    | Evaluation + Ablations         | not started |                                                                                     |
 | P5    | Paper + Video + Submission     | not started |                                                                                     |
@@ -203,35 +203,55 @@ From `Milestone2/AAC_Milestone2_Baseline.ipynb` and `milestone2_devchira_v1.pdf`
 
 ## Next Action
 
-**Phase 2 replan complete 2026-05-02 (post-pivot).** 10 PLAN.md files
-written across 4 execution waves; `gsd-plan-checker` PASSED on
-revision iteration 2/3. The 2 prior-pass blockers (`pipeline/orchestrator.py`
-PERSONA_IDS allowlist guard at lines 78-81; `pipeline/data_loader.load_profile`
-inability to resolve abs_paths outside `data/`) are closed via Plan
-02-07's registry pattern (new `register_folder(slug, abs_path)` +
-`_resolve_folder(slug)` in `pipeline/data_loader.py`; allowlist guard
-removed; orchestrator delegates validation to `load_profile`). All 5
-warnings (wave reassignments, `02-09` depends_on completeness, macOS
-camera friendly-name detection via `system_profiler SPCameraDataType`,
-D-XX traceability in 02-07 `must_haves`, per-pass `ast.parse`
-acceptance_criterion on 02-09 Task 3) closed.
+**Phase 2 Waves 1-3 shipped end-to-end on `main` 2026-05-02 (post-pivot).**
+8 of 10 plans executed in this session. The folder-driven AAC product is
+functional end-to-end: `streamlit run app.py` boots in <10s, shows a
+first-run picker screen, binds an arbitrary user folder, runs the ingest
+pipeline (chunkers → bucket_classifier → ChromaDB) with phased progress,
+and renders the full demo UX (hero header, camera selectbox with FaceTime
+preference, ↻ Restart stream, mode toggle, partner submit, 3-candidate
+row, inspector). BLOCKER 1 + BLOCKER 2 (orchestrator allowlist + load_profile
+abs_path resolution outside data/) closed via Plan 02-07's registry
+pattern (`register_folder` / `_resolve_folder`).
 
-### Wave structure
+### Wave-by-wave outcomes
 
-| Wave | Plans | What it builds |
-|------|-------|----------------|
-| 0    | 02-01 | BLOCKING protobuf / cv2 / mediapipe alignment (D-23; manual install + verify, autonomous: false) |
-| 1    | 02-02, 02-03, 02-04, 02-05, 02-08 | Data fixture migration; `cue_resolver` DEFAULT_CUE_CALIBRATION + per-cue merge (D-15..D-18); `bucket_classifier` (D-08); 4 chunkers (D-10); `CueStream.is_healthy()` + `camera_index` kwarg + `perception/camera_enum.py` (D-19, D-20, D-21) |
-| 2    | 02-06, 02-07 | `pipeline/ingest.py` orchestration + `.aac_index.json` cache (D-11..D-14); `data_loader` + `retrieval` rebind to per-folder + orchestrator allowlist removal + folder registry seed (D-01, D-04, D-05, D-13, D-17) |
-| 3    | 02-09 | `app.py` rewrite — folder picker + hero header + camera selectbox + ↻ Restart stream + ingest progress + first-run picker-only screen + register_folder seeding (D-01..D-07, D-12, D-19, D-20, D-22) |
-| 4    | 02-10 | Lazy-import regression + headless boot smoke + extended May 5 manual dry-run gate (covers existing 8 visual items + 8 new picker/camera/ingest items from `02-HUMAN-UAT.md`) |
+| Wave | Plans | Status | Test result after merge |
+|------|-------|--------|--------------------------|
+| 0    | 02-01 | **DEFERRED** — `import cv2` already works locally (4.8.1); user owns pre-demo verification of mediapipe protobuf warnings | n/a |
+| 1    | 02-02, 02-03, 02-04, 02-05, 02-08 | 5/5 shipped (parallel worktrees + 02-05 sequential on main) | 143 passed, 6 failed (cross-wave gap; closed by Wave 2) |
+| 2    | 02-06, 02-07 | 2/2 shipped (02-06 worktree; 02-07 inline due to executor agent Bash sandbox stall) | 185 passed, 3 skipped — 6 cross-wave failures from Wave 1 cleared |
+| 3    | 02-09 | 1/1 shipped inline (6 sub-passes ast.parse-validated) | 185 passed, 3 skipped + headless boot health=ok in 10s |
+| 4    | 02-10 | **DEFERRED** to May 5 dry-run window (manual checkpoint by design — extends original deferred Plan 02-05 Task 3 walkthrough) | n/a |
+
+### Commit footprint on `main` (this session)
+
+- 02-02: 6def6be, 6bd8f02, 9f686af + merge ae6e8f08
+- 02-03: 6219c58, d83ef76, 18095f0 + merge aa81f0a1
+- 02-04: 879a873, 907c1fe, adae067 + merge a42c27f3
+- 02-05: 5f5834e, ded65d1, 83d6376, d595834, e9062fb, 63c4a7a (sequential on main)
+- 02-08: efd63ae, 86cad9d, baea153, 69b802e, 5bafa9d, 55577f8 + merge a140a5af
+- 02-06: 7d139a5, 1ad6885, b929913, 3830c8b + merge ad476e4e
+- 02-07: e5c3f0b, f58bd22, 14b2946, 3eb1495, 1d85b8c, eae3403 (inline)
+- 02-09: ef699f3, 6cfaaf5, d88f8b6, 57f9e86 (inline)
+
+### Closures verified
+
+- BLOCKER 1: `pipeline/orchestrator.py:78-81` PERSONA_IDS allowlist removed; 3 regression tests in `tests/test_orchestrator_arbitrary_slug.py` prove `respond('arbitrary-slug', ...)` flows through end-to-end.
+- BLOCKER 2: `pipeline/data_loader.py` registry (`register_folder`/`_resolve_folder`) added; 11 regression tests in `tests/test_data_loader_folder.py` (20 cases) prove user-bound folders OUTSIDE `data/` resolve correctly. The N7 walkthrough scenario the plan-checker flagged as failing today is now a green automated test. `app.py` calls `register_folder` on bind AND on startup-restore for every folder_history entry.
+- macOS FaceTime preference (Warning 5): `perception/camera_enum.py` parses `system_profiler SPCameraDataType` so the iPhone Continuity Camera no longer auto-wins.
+- Lazy-import discipline: `import perception` does NOT pull cv2/mediapipe; `import pipeline.ingest` does NOT pull cv2/mediapipe/streamlit.
+- 13 hex-pin grep regression from prior Plan 02-05: all green (4 dicts intact + latency thresholds from `p_config.LATENCY_*_MS` + bucket-prior x-axis from `pl_config.BUCKETS`).
+- Zero third-party Streamlit components.
 
 ### Recommended sequence
 
-1. **`/clear`** — flush plan-phase context.
-2. **`/gsd-execute-phase 2`** — ship the pivoted Phase 2 wave-by-wave
-   (Wave 0 protobuf fix is interactive; Waves 1-3 autonomous; Wave 4
-   gate is the May 5 manual dry-run walkthrough).
+1. **`/clear`** — flush execute-phase context.
+2. **Pre-demo (May 5 dry-run window)**:
+   - Plan 02-01 manual: `python3 -c "import cv2; import mediapipe as mp; print(cv2.__version__, mp.__version__)"` on the demo laptop in a fresh shell. Already works on the build laptop (cv2 4.8.1, mediapipe 0.10.0 — emits 3 protobuf warnings but doesn't fail). If LIVE webcam refuses to open on May 6, add `protobuf>=4.25.3,<5` to requirements.txt and reinstall.
+   - Plan 02-10 walkthrough: `streamlit run app.py` and exercise the 16 visual items (8 from the original deferred Plan 02-05 Task 3 + 8 new picker/camera/ingest items from `02-HUMAN-UAT.md`).
+3. **`/gsd-verify-work 2`** — formal goal-backward verification + UAT capture if there are residual concerns from the dry-run.
+4. Then resume Phase 3 (BONUS) → Phase 4 (Eval; uses the 3 fixture folders) → Phase 5 (Paper + Video + Submission).
 3. **`/gsd-verify-work 2`** — re-run UAT (extends the deferred Plan
    02-05 Task 3 walkthrough with the new picker / camera flows from
    `02-HUMAN-UAT.md` Gaps section).
