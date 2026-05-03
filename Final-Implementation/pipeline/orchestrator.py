@@ -65,7 +65,12 @@ def respond(
     """Single end-to-end Phase 1 entry point.
 
     Args:
-        persona_id: one of config.PERSONA_IDS.
+        persona_id: folder slug for the bound AAC user. Post-pivot Plan 02-07:
+            the slug must either be registered via
+            pipeline.data_loader.register_folder(slug, abs_path) (Plan 02-09's
+            bind path) OR resolve to an existing directory under DATA_DIR
+            (the 3 eval-fixture path). Validation is delegated to
+            data_loader.load_profile via _resolve_folder.
         partner_utterance: the partner's spoken/typed query.
         cue_event: stub cue label (e.g. 'thumbs_up'); resolved against the
             persona profile's cue_calibration.
@@ -75,11 +80,13 @@ def respond(
     Returns:
         RespondResult dict with all 9 keys (see pipeline/types.py).
     """
-    if persona_id not in config.PERSONA_IDS:
-        raise ValueError(
-            f"Unknown persona_id: {persona_id}. Expected one of {config.PERSONA_IDS}"
-        )
-
+    # Post-pivot Plan 02-07: PERSONA_IDS allowlist guard REMOVED.
+    # Validation is delegated to pipeline.data_loader.load_profile, which
+    # calls _resolve_folder(persona_id) — that raises a clean ValueError if
+    # the slug is neither registered (Plan 02-09 register_folder) nor present
+    # under DATA_DIR. Arbitrary user-bound folder slugs (e.g. "dev-desai",
+    # "myaac") now flow through end-to-end. Phase 4 eval harness still works
+    # because the 3 fixture slugs resolve via the DATA_DIR fallback.
     t_total = time.perf_counter()
 
     # 1. Cue
