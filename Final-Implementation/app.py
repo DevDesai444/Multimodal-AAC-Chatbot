@@ -60,22 +60,10 @@ st.set_page_config(page_title="Multimodal AAC Demo", layout="wide")
 if "_pending_cue_mode" in st.session_state:
     st.session_state["cue_mode"] = st.session_state.pop("_pending_cue_mode")
 
-# ---------- _pending_camera_index FOLD (must run BEFORE the camera selectbox renders) ----------
-if "_pending_camera_index" in st.session_state:
-    st.session_state["camera_index"] = int(st.session_state.pop("_pending_camera_index"))
-    _set_history_camera_index(st.session_state["camera_index"])
-
-# ---------- _pending_folder_slug FOLD (must run BEFORE any widget that consumes folder_slug renders) ----------
-if "_pending_folder_slug" in st.session_state:
-    st.session_state["folder_slug"] = st.session_state.pop("_pending_folder_slug")
-    # The pending bind also pre-populates the abs_path / display_name from history.
-    _hist_for_pending = _load_folder_history()
-    for _f in _hist_for_pending.get("folders", []):
-        if _f.get("slug") == st.session_state["folder_slug"]:
-            st.session_state["folder_abs_path"] = _f.get("abs_path")
-            st.session_state["folder_display_name"] = _f.get("display_name") or _f["slug"]
-            st.session_state["folder_file_count"] = _f.get("file_count", 0)
-            break
+# Note: _pending_camera_index + _pending_folder_slug FOLDs live BELOW the
+# folder-history helper block (those FOLDs call _set_history_camera_index
+# and _load_folder_history; the helpers must be defined before the FOLDs
+# fire on a rerun).
 
 # ---------- one-shot CSS injection ----------
 _CSS = """
@@ -293,6 +281,26 @@ def _camera_friendly_name(cap, index: int) -> str:
     """
     from perception.camera_enum import friendly_name_for_index  # local import — no cv2 leak
     return friendly_name_for_index(index)
+
+
+# ---------- _pending_camera_index FOLD (must run BEFORE the camera selectbox renders) ----------
+# Lives here (after the helpers block) so _set_history_camera_index is defined.
+if "_pending_camera_index" in st.session_state:
+    st.session_state["camera_index"] = int(st.session_state.pop("_pending_camera_index"))
+    _set_history_camera_index(st.session_state["camera_index"])
+
+# ---------- _pending_folder_slug FOLD (must run BEFORE any widget that consumes folder_slug renders) ----------
+# Lives here (after the helpers block) so _load_folder_history is defined.
+if "_pending_folder_slug" in st.session_state:
+    st.session_state["folder_slug"] = st.session_state.pop("_pending_folder_slug")
+    # The pending bind also pre-populates the abs_path / display_name from history.
+    _hist_for_pending = _load_folder_history()
+    for _f in _hist_for_pending.get("folders", []):
+        if _f.get("slug") == st.session_state["folder_slug"]:
+            st.session_state["folder_abs_path"] = _f.get("abs_path")
+            st.session_state["folder_display_name"] = _f.get("display_name") or _f["slug"]
+            st.session_state["folder_file_count"] = _f.get("file_count", 0)
+            break
 
 
 # ---------- session state defaults (UI-SPEC State Contracts) ----------
@@ -529,7 +537,7 @@ def _on_folder_open_clicked(path_input: str) -> None:
     # Reset session-scoped state so the new folder doesn't inherit history/priors
     _reset_session(st.session_state)
     reset_priors(final_slug)
-    st.toast(f"Bound folder: {display_name} ({result.chunk_count} chunks)", icon="✓")
+    st.toast(f"Bound folder: {display_name} ({result.chunk_count} chunks)", icon="✅")
     st.rerun()
 
 
@@ -586,7 +594,7 @@ def _render_left(left) -> None:
                 except Exception:
                     pass
                 _cue_stream.clear()  # cache_resource invalidate
-                st.toast("Restarting cue stream…", icon="↻")
+                st.toast("Restarting cue stream…", icon="🔄")
                 st.rerun()
 
         # MediaPipe-unavailable banner (yellow / warning)
@@ -659,7 +667,7 @@ def _render_left(left) -> None:
         if st.button("Reset session", type="secondary", key="reset_btn"):
             reset_priors(folder_slug)
             _reset_session(st.session_state)
-            st.toast("Session reset.", icon="✓")
+            st.toast("Session reset.", icon="✅")
             st.rerun()
 
 
@@ -852,7 +860,7 @@ def _on_accept(n: int, response_text: str, top_bucket: Optional[str]) -> None:
         {"partner": partner_q, "aac": response_text}
     )
     st.session_state["history"] = st.session_state["history"][-pl_config.CONV_WINDOW:]
-    st.toast(f"Candidate {n} accepted.", icon="✓")
+    st.toast(f"Candidate {n} accepted.", icon="✅")
     st.rerun()
 
 
