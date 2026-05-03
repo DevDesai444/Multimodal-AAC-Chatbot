@@ -21,8 +21,12 @@ Hard rules:
 """
 from __future__ import annotations
 
+import json
 import logging
 import os
+import re
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Optional
 
 import streamlit as st
@@ -30,6 +34,13 @@ import streamlit as st
 from pipeline import respond
 from pipeline import config as pl_config
 from pipeline.config import PERSONA_IDS
+from pipeline.chunkers import SUPPORTED_EXTS
+from pipeline.ingest import (
+    IngestPhase,
+    IngestProgress,
+    IngestResult,
+    ingest_folder,
+)
 from pipeline.orchestrator import accept_feedback, reset_priors, snapshot_priors
 from perception import CueStream
 from perception import config as p_config
@@ -85,6 +96,188 @@ _CSS = """
 </style>
 """
 st.markdown(_CSS, unsafe_allow_html=True)
+
+# ---------- folder history (D-05 / D-22) ---------------------------------
+_FOLDER_HISTORY_PATH = Path(__file__).resolve().parent / ".streamlit" / "folder_history.json"
+_FOLDER_HISTORY_CAP = 10
+_FOLDER_HISTORY_SCHEMA_VERSION = 1
+_SLUG_RE = re.compile(r"[^a-z0-9_-]+")
+
+
+def _slug_from_basename(basename: str) -> str:
+    """D-04 slug regex: lowercase ASCII; non-[a-z0-9_-] -> '-'; trim leading/trailing '-'."""
+    s = _SLUG_RE.sub("-", basename.lower()).strip("-")
+    return s or "unnamed"
+
+
+def _suffix_slug_for_collision(base_slug: str, taken: set[str]) -> str:
+    """D-04 collision: append `-2`, `-3`, ... until free."""
+    if base_slug not in taken:
+        return base_slug
+    n = 2
+    while f"{base_slug}-{n}" in taken:
+        n += 1
+    return f"{base_slug}-{n}"
+
+
+def _load_folder_history() -> dict:
+    """Read .streamlit/folder_history.json (or return empty default)."""
+    if not _FOLDER_HISTORY_PATH.exists():
+        return {
+            "schema_version": _FOLDER_HISTORY_SCHEMA_VERSION,
+            "camera_index": 0,
+            "last_opened_slug": None,
+            "folders": [],
+        }
+    try:
+        data = json.loads(_FOLDER_HISTORY_PATH.read_text(encoding="utf-8"))
+    except Exception:
+        return {
+            "schema_version": _FOLDER_HISTORY_SCHEMA_VERSION,
+            "camera_index": 0,
+            "last_opened_slug": None,
+            "folders": [],
+        }
+    # Schema sanity: silently coerce missing keys
+    data.setdefault("schema_version", _FOLDER_HISTORY_SCHEMA_VERSION)
+    data.setdefault("camera_index", 0)
+    data.setdefault("last_opened_slug", None)
+    data.setdefault("folders", [])
+    return data
+
+
+def _save_folder_history(history: dict) -> None:
+    """Write the history file atomically (tmp + rename)."""
+    _FOLDER_HISTORY_PATH.parent.mkdir(parents=True, exist_ok=True)
+    tmp = _FOLDER_HISTORY_PATH.with_suffix(".json.tmp")
+    try:
+        tmp.write_text(json.dumps(history, indent=2, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, _FOLDER_HISTORY_PATH)
+    except OSError:
+        pass  # best-effort; never break the demo
+
+
+def _record_folder_in_history(
+    abs_path: str, display_name: str, file_count: int,
+) -> tuple[str, dict]:
+    """Append/update a folder entry; honour D-04 slug collision; cap at _FOLDER_HISTORY_CAP."""
+    history = _load_folder_history()
+    folders: list[dict] = history.get("folders", [])
+    # Canonicalise abs_path (resolved)
+    abs_path = str(Path(abs_path).resolve())
+    # Did we already see this exact abs_path? Update its timestamp + display.
+    for f in folders:
+        if f.get("abs_path") == abs_path:
+            f["display_name"] = display_name
+            f["file_count"] = file_count
+            f["last_opened_iso"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            history["last_opened_slug"] = f["slug"]
+            _save_folder_history(history)
+            return f["slug"], history
+    # New entry — derive slug from basename + handle collision
+    base_slug = _slug_from_basename(Path(abs_path).name)
+    taken = {f.get("slug") for f in folders}
+    slug = _suffix_slug_for_collision(base_slug, taken)
+    entry = {
+        "slug": slug,
+        "display_name": display_name,
+        "abs_path": abs_path,
+        "last_opened_iso": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "file_count": file_count,
+    }
+    folders.insert(0, entry)
+    folders = folders[:_FOLDER_HISTORY_CAP]
+    history["folders"] = folders
+    history["last_opened_slug"] = slug
+    _save_folder_history(history)
+    return slug, history
+
+
+def _get_history_camera_index() -> int:
+    return int(_load_folder_history().get("camera_index", 0))
+
+
+def _set_history_camera_index(idx: int) -> None:
+    history = _load_folder_history()
+    history["camera_index"] = int(idx)
+    _save_folder_history(history)
+
+
+def _resolve_display_name(abs_path: str, profile: dict) -> str:
+    """D-03 precedence: profile.display_name > titlecased basename."""
+    if isinstance(profile, dict):
+        dn = profile.get("display_name")
+        if isinstance(dn, str) and dn.strip():
+            return dn.strip()
+    basename = Path(abs_path).name
+    return basename.replace("-", " ").replace("_", " ").title() or "Unnamed"
+
+
+def _folder_has_supported_files(abs_path: str) -> tuple[bool, int]:
+    """D-07 validation: walk the folder for files matching SUPPORTED_EXTS."""
+    p = Path(abs_path)
+    if not p.is_dir():
+        return False, 0
+    n = 0
+    for child in p.rglob("*"):
+        if not child.is_file() or child.name.startswith("."):
+            continue
+        if child.suffix.lower() in SUPPORTED_EXTS:
+            n += 1
+    return n > 0, n
+
+
+# ---------- camera enumeration (D-19) ------------------------------------
+_PREFER_CAM_RE = re.compile(r"FaceTime|Built[-_ ]?in|Internal", re.IGNORECASE)
+
+
+def _enumerate_cameras() -> list[dict]:
+    """Probe cv2.VideoCapture(i) for i in [0..3]; return [{index, name}].
+
+    On any cv2 import / probe failure, returns []. Caller renders a numeric
+    fallback `st.number_input` per D-19. Names fall back to "Camera {i}"
+    when an OS-specific name is not available; the FaceTime / Built-in
+    preference is applied as a stable sort.
+    """
+    detected: list[dict] = []
+    try:
+        import cv2  # local import — never load at app boot
+    except ImportError:
+        return detected
+    for i in range(4):
+        cap = None
+        try:
+            cap = cv2.VideoCapture(i)
+            if cap is not None and cap.isOpened():
+                # Try to grab one frame to confirm the device works
+                ok, _frame = cap.read()
+                if ok:
+                    name = _camera_friendly_name(cap, i)
+                    detected.append({"index": i, "name": name})
+        except Exception:
+            pass
+        finally:
+            try:
+                if cap is not None:
+                    cap.release()
+            except Exception:
+                pass
+    # Sort: FaceTime / Built-in / Internal first, then by index ascending
+    detected.sort(key=lambda d: (0 if _PREFER_CAM_RE.search(d["name"]) else 1, d["index"]))
+    return detected
+
+
+def _camera_friendly_name(cap, index: int) -> str:
+    """Friendly device name via perception.camera_enum (Plan 02-08 Warning-5 closure).
+
+    On macOS / Linux this returns the canonical AVFoundation / V4L2 device name
+    so `_PREFER_CAM_RE` actually distinguishes FaceTime / Built-in cameras from
+    the iPhone Continuity Camera. On Windows / unknown platforms it falls
+    back to `f"Camera {index}"` (cv2 + DirectShow does not expose names cleanly).
+    """
+    from perception.camera_enum import friendly_name_for_index  # local import — no cv2 leak
+    return friendly_name_for_index(index)
+
 
 # ---------- session state defaults (UI-SPEC State Contracts) ----------
 _DEFAULTS = {
