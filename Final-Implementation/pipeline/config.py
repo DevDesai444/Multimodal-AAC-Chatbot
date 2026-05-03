@@ -6,6 +6,16 @@ orchestrator) import from this module rather than re-deriving values.
 """
 
 BUCKETS = ["family", "medical", "daily_routine", "preferences", "social"]
+
+# PERSONA_IDS (post-pivot Plan 02-07): retained as a Phase-4-eval-only
+# constant. The post-pivot product surface is folder-driven — the Streamlit
+# app (Plan 02-09) reads the bound folder slug from `.streamlit/folder_history.json`
+# at runtime, NOT from this list. The orchestrator's allowlist guard against
+# this constant has been REMOVED (see pipeline/orchestrator.py post-Task-2).
+# Keep this constant in place so the Phase 4 eval harness +
+# `pipeline.retrieval.search_all_personas` + the
+# `python -m pipeline.retrieval --ingest` CLI continue to find the 3
+# fixture folders by their canonical slug.
 PERSONA_IDS = ["aac_user_01", "aac_user_02", "aac_user_03"]
 CUE_LABELS = ["thumbs_up", "head_nod_neg", "smile", "head_shake", "neutral"]
 

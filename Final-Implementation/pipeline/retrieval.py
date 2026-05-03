@@ -1,8 +1,16 @@
 """ChromaDB-backed dense retrieval with bucket hinting and priors-aware merge.
 
 Pipeline shape (this module owns retrieval; rerank lives in pipeline.reranker):
-    ingest(persona_id) -> persists 5 collections under ./chroma_db/<persona_id>/
+    ingest(persona_id) -> persists 5 collections under ./chroma_db/<folder_slug>/
     search(persona_id, query, top_k=5, priors=...) -> list[EvidenceItem]
+
+Post-pivot Plan 02-07: the `persona_id` argument is renamed semantically to
+`folder_slug` in docstrings and comments. The argument keyword stays
+`persona_id` for backward compatibility with Phase 1 callsites (positional
+in pipeline.orchestrator). The path-resolution code is unchanged: it
+produces ./chroma_db/<slug>/ regardless of what string the caller passes,
+so the 3 eval fixtures (`aac_user_0{1,2,3}`) and arbitrary user-bound
+folder slugs (e.g. `dev-desai`, `myaac`) both flow through the same code.
 
 Bucket-hinting keyword anchors below carry forward verbatim from Milestone 2's
 TF-IDF anchor table so MEM-04 continuity is preserved.
@@ -64,6 +72,13 @@ def _chroma_root_for(embedder_name: str) -> Path:
 
 
 def _persona_dir(persona_id: str, embedder_name: str) -> Path:
+    """Return ./chroma_db/<folder_slug>/<embedder_subdir>/.
+
+    Post-pivot Plan 02-07: the argument is named `persona_id` for backward
+    compatibility but accepts ANY folder slug (the 3 eval-fixture slugs
+    plus any user-bound folder slug from Plan 02-09). Path resolution is
+    a single-segment join — identical behaviour pre- and post-pivot.
+    """
     return _chroma_root_for(embedder_name) / persona_id
 
 
@@ -251,13 +266,19 @@ def search_all_personas(
     top_k: int = config.K,
     embedder_name: str | None = None,
 ) -> dict[str, list[EvidenceItem]]:
-    """Run search() for each persona and return {persona_id: [evidence...]}.
+    """PHASE-4-EVAL-ONLY convenience helper.
 
-    Convenience helper for eval scripts. No priors applied.
+    Iterates `pipeline.config.PERSONA_IDS` (the 3 eval-fixture slugs) and
+    runs search() on each. Post-pivot Plan 02-07: this function is NO LONGER
+    used by the Streamlit app — the runtime folder picker (Plan 02-09)
+    operates on a single user-bound folder slug. Kept here so Phase 4
+    eval scripts that iterate the 3 fixture folders continue working.
+
+    No priors applied.
     """
     return {
-        pid: search(pid, query, top_k=top_k, embedder_name=embedder_name)
-        for pid in config.PERSONA_IDS
+        slug: search(slug, query, top_k=top_k, embedder_name=embedder_name)
+        for slug in config.PERSONA_IDS
     }
 
 
@@ -268,18 +289,27 @@ if __name__ == "__main__":
     import argparse
 
     parser = argparse.ArgumentParser(description="Phase 1 retrieval CLI")
-    parser.add_argument("--ingest", action="store_true", help="Ingest all 3 personas")
+    parser.add_argument("--ingest", action="store_true", help="Ingest all 3 eval-fixture personas")
     parser.add_argument("--force", action="store_true", help="Wipe and re-ingest")
     parser.add_argument(
         "--embedder",
         default=None,
         help="Override embedder name (e.g. BAAI/bge-small-en-v1.5)",
     )
+    parser.add_argument(
+        "--folder",
+        default=None,
+        help="Single folder slug to ingest (post-pivot — bypasses the 3-fixture loop). "
+             "Use pipeline.ingest.ingest_folder for arbitrary user folders outside data/.",
+    )
     args = parser.parse_args()
 
     if args.ingest:
-        for pid in config.PERSONA_IDS:
-            ingest(pid, force=args.force, embedder_name=args.embedder)
+        if args.folder:
+            ingest(args.folder, force=args.force, embedder_name=args.embedder)
+        else:
+            for pid in config.PERSONA_IDS:
+                ingest(pid, force=args.force, embedder_name=args.embedder)
         print("[ingest] done")
     else:
         parser.print_help()
