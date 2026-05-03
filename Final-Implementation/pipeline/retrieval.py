@@ -221,11 +221,20 @@ def search(
     client = chromadb.PersistentClient(path=str(persona_root))
     ef = _get_embedding_function(embedder_name)
 
-    matches = _matched_buckets(query)
-    if len(matches) == 1:
-        targets = matches
-    else:
-        targets = list(config.BUCKETS)
+    # Post-pivot: always search all 5 buckets. The bucket-hint becomes a
+    # SOFT prior boost (HINT_BOOST) instead of a hard bucket filter. The
+    # earlier "exactly one match → search only that bucket" logic created
+    # a precision penalty when the LLM bucket_classifier (used at ingest
+    # time post-pivot) disagreed with the keyword-based hint — e.g. for
+    # the query "What time is your therapy?", "therapy" hint-matches the
+    # medical bucket, but the actual therapy-schedule chunk lives in the
+    # daily_routine bucket because it's a schedule. MEM-04 intent is
+    # preserved as a score boost so hint-matched chunks still rank higher
+    # in tied cases, but cross-bucket relevant chunks can no longer be
+    # silently excluded.
+    HINT_BOOST = 1.5
+    hinted_buckets = set(_matched_buckets(query))
+    targets = list(config.BUCKETS)
 
     candidates: list[EvidenceItem] = []
     for bucket in targets:
@@ -248,6 +257,8 @@ def search(
         distances = result.get("distances", [[]])[0] or []
 
         prior = priors.get(persona_id, bucket) if priors is not None else 1.0
+        if bucket in hinted_buckets:
+            prior *= HINT_BOOST
         for doc_text, dist in zip(docs, distances):
             score = (1.0 - float(dist)) * prior
             candidates.append({
