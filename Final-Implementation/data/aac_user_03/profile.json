@@ -12,6 +12,7 @@
   ],
   "cue_calibration": {
     "thumbs_up": "correct - confirm and continue",
+    "thumbs_down": "strong rejection - state the disagreement clearly with reasoning",
     "head_nod_neg": "incorrect - provide correction with facts",
     "smile": "interested - give more detail on topic",
     "head_shake": "overload - shorten and simplify immediately",

@@ -17,11 +17,11 @@ BUCKETS = ["family", "medical", "daily_routine", "preferences", "social"]
 # `python -m pipeline.retrieval --ingest` CLI continue to find the 3
 # fixture folders by their canonical slug.
 PERSONA_IDS = ["aac_user_01", "aac_user_02", "aac_user_03"]
-CUE_LABELS = ["thumbs_up", "head_nod_neg", "smile", "head_shake", "neutral"]
+CUE_LABELS = ["thumbs_up", "thumbs_down", "head_nod_neg", "smile", "head_shake", "neutral"]
 
-K = 5
+K = 8
 RERANK_TOP = 3
-EVIDENCE_FLOOR = 0.15
+EVIDENCE_FLOOR = -3.0
 BUCKET_PRIOR_INIT = 1.0
 BUCKET_PRIOR_MIN = 0.5
 BUCKET_PRIOR_MAX = 2.0

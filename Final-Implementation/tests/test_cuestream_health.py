@@ -9,6 +9,7 @@ REQ-IDs: CUE-04 (cue producer-side fallback) + post-pivot stall recovery.
 from __future__ import annotations
 
 import sys
+import threading
 import time
 
 import pytest
@@ -63,6 +64,24 @@ def test_is_healthy_false_after_stop():
     assert cs.is_healthy() is False
 
 
+def test_live_health_uses_frame_activity_not_recent_cue():
+    """LIVE mode should stay healthy while frames keep arriving, even with no cue event."""
+    from perception.mediapipe_pipeline import CueStream
+
+    class _AliveThread:
+        def is_alive(self) -> bool:
+            return True
+
+    cs = CueStream.__new__(CueStream)
+    cs.mode = "LIVE"
+    cs._thread = _AliveThread()
+    cs._latest_lock = threading.Lock()
+    now_ms = int(time.time() * 1000)
+    cs._start_ts_ms = now_ms - 5000
+    cs._last_activity_ts_ms = now_ms
+    assert cs.is_healthy() is True
+
+
 def test_lazy_import_discipline_after_health_tests():
-    """All four tests above used SIMULATED mode; cv2/mediapipe must remain unloaded."""
+    """These health tests must not import the cv stack."""
     _check_no_cv_stack_loaded()

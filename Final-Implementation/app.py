@@ -1,9 +1,10 @@
 """Multimodal AAC Demo - Streamlit shell.
 
-Implements UI-01 (persona dropdown), UI-02 (webcam tile + cue badge),
-UI-03 (mode toggle), UI-08 (env-only secrets). Plan 02-05 layers in
-UI-04, UI-05, UI-06, UI-07 (partner input, candidates, inspector,
-reset).
+Implements the folder-driven AAC demo surface:
+    - folder picker + runtime ingest
+    - live/simulated cue panel
+    - partner input + 3 candidates + inspector
+    - env-only secrets
 
 Sources of truth:
     .planning/phases/02-multimodal-streamlit-demo/02-UI-SPEC.md
@@ -24,7 +25,9 @@ from __future__ import annotations
 import json
 import logging
 import os
+import platform
 import re
+import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
@@ -46,6 +49,10 @@ from perception import config as p_config
 
 _logger = logging.getLogger("app")
 
+# Fragment refresh cadence for the live preview. 5 FPS is enough to feel
+# continuous in Streamlit without rerunning the whole app at webcam cadence.
+_PREVIEW_REFRESH_S = 0.2
+
 # ---------- page config (must run before any st.* widget call) ----------
 st.set_page_config(page_title="Multimodal AAC Demo", layout="wide")
 
@@ -59,6 +66,9 @@ st.set_page_config(page_title="Multimodal AAC Demo", layout="wide")
 # legal mutation path for st.session_state["cue_mode"] in this file.
 if "_pending_cue_mode" in st.session_state:
     st.session_state["cue_mode"] = st.session_state.pop("_pending_cue_mode")
+
+if "_pending_partner_q" in st.session_state:
+    st.session_state["partner_q"] = st.session_state.pop("_pending_partner_q")
 
 # Note: _pending_camera_index + _pending_folder_slug FOLDs live BELOW the
 # folder-history helper block (those FOLDs call _set_history_camera_index
@@ -147,6 +157,10 @@ def _load_folder_history() -> dict:
     data.setdefault("camera_index", 0)
     data.setdefault("last_opened_slug", None)
     data.setdefault("folders", [])
+    for folder in data["folders"]:
+        abs_path = folder.get("abs_path", "")
+        if abs_path:
+            folder["display_name"] = _folder_name_from_path(abs_path)
     return data
 
 
@@ -207,14 +221,16 @@ def _set_history_camera_index(idx: int) -> None:
     _save_folder_history(history)
 
 
+def _folder_name_from_path(abs_path: str) -> str:
+    """Use the last path segment as the AAC user label."""
+    name = Path(abs_path).name.strip()
+    return name or "Unnamed"
+
+
 def _resolve_display_name(abs_path: str, profile: dict) -> str:
-    """D-03 precedence: profile.display_name > titlecased basename."""
-    if isinstance(profile, dict):
-        dn = profile.get("display_name")
-        if isinstance(dn, str) and dn.strip():
-            return dn.strip()
-    basename = Path(abs_path).name
-    return basename.replace("-", " ").replace("_", " ").title() or "Unnamed"
+    """Display the folder name from the selected path, not profile/history metadata."""
+    del profile
+    return _folder_name_from_path(abs_path)
 
 
 def _folder_has_supported_files(abs_path: str) -> tuple[bool, int]:
@@ -286,6 +302,46 @@ def _enumerate_cameras() -> list[dict]:
     return detected
 
 
+def _pick_folder_via_finder() -> Optional[str]:
+    """Open a native macOS Finder folder-picker dialog (no third-party deps).
+
+    Returns the absolute POSIX path of the picked folder, or None when the
+    user cancels. Stdlib-only (subprocess + osascript) so this satisfies
+    UI-SPEC Registry Safety: no Streamlit components added.
+
+    Falls back gracefully on non-Darwin platforms with a clear error toast
+    so the demo doesn't crash if the app is ever launched on Linux/Windows.
+    """
+    if platform.system() != "Darwin":
+        st.error(
+            "Native folder picker is macOS-only. Use Recent folders or "
+            "add an entry to .streamlit/folder_history.json by hand."
+        )
+        return None
+    # `choose folder` blocks until the user picks or cancels. POSIX path
+    # coercion gives us a forward-slash absolute path identical to what
+    # the previous text-input flow expected.
+    script = (
+        'POSIX path of (choose folder with prompt '
+        '"Pick the folder named after the AAC user")'
+    )
+    try:
+        result = subprocess.run(
+            ["osascript", "-e", script],
+            capture_output=True,
+            text=True,
+            timeout=300,
+        )
+    except (subprocess.TimeoutExpired, FileNotFoundError) as exc:
+        st.error(f"Folder picker failed: {type(exc).__name__}: {exc}")
+        return None
+    if result.returncode != 0:
+        # osascript exits non-zero on user-cancel ("User canceled."). Silent.
+        return None
+    path = result.stdout.strip()
+    return path or None
+
+
 def _camera_friendly_name(cap, index: int) -> str:
     """Friendly device name via perception.camera_enum (Plan 02-08 Warning-5 closure).
 
@@ -313,7 +369,7 @@ if "_pending_folder_slug" in st.session_state:
     for _f in _hist_for_pending.get("folders", []):
         if _f.get("slug") == st.session_state["folder_slug"]:
             st.session_state["folder_abs_path"] = _f.get("abs_path")
-            st.session_state["folder_display_name"] = _f.get("display_name") or _f["slug"]
+            st.session_state["folder_display_name"] = _folder_name_from_path(_f.get("abs_path", ""))
             st.session_state["folder_file_count"] = _f.get("file_count", 0)
             break
 
@@ -357,7 +413,7 @@ if st.session_state.get("folder_slug") is None:
                 if Path(_f.get("abs_path", "")).is_dir():
                     st.session_state["folder_slug"] = _f["slug"]
                     st.session_state["folder_abs_path"] = _f["abs_path"]
-                    st.session_state["folder_display_name"] = _f.get("display_name") or _f["slug"]
+                    st.session_state["folder_display_name"] = _folder_name_from_path(_f["abs_path"])
                     st.session_state["folder_file_count"] = _f.get("file_count", 0)
                 break
 
@@ -463,7 +519,7 @@ def _render_folder_picker(container, *, expanded: bool) -> None:
                 unsafe_allow_html=True,
             )
         # Recent folders dropdown (only if any)
-        recent_labels = [f"{f.get('display_name', f['slug'])}  —  {f.get('abs_path', '')}"
+        recent_labels = [f"{_folder_name_from_path(f.get('abs_path', ''))}  —  {f.get('abs_path', '')}"
                          for f in recent]
         chosen_recent = st.selectbox(
             "Recent folders",
@@ -476,15 +532,27 @@ def _render_folder_picker(container, *, expanded: bool) -> None:
         if chosen_recent:
             idx = recent_labels.index(chosen_recent)
             chosen_recent_path = recent[idx].get("abs_path", "")
-        # Path text input
-        path_input = st.text_input(
-            "Folder path",
-            value=chosen_recent_path,
-            placeholder="/Users/you/Documents/MyAAC",
-            key="_picker_path_input",
-        )
-        if st.button("Open folder", type="primary", key="_picker_open_btn"):
-            _on_folder_open_clicked(path_input)
+        # Two-button row: Browse (Finder) + Open recent.
+        col_browse, col_open = st.columns([2, 1])
+        with col_browse:
+            if st.button(
+                "📁 Browse for folder…",
+                type="primary",
+                key="_picker_browse_btn",
+                use_container_width=True,
+            ):
+                picked = _pick_folder_via_finder()
+                if picked:
+                    _on_folder_open_clicked(picked)
+        with col_open:
+            if st.button(
+                "Open recent",
+                type="secondary",
+                key="_picker_open_recent_btn",
+                use_container_width=True,
+                disabled=not chosen_recent_path,
+            ):
+                _on_folder_open_clicked(chosen_recent_path)
 
 
 def _on_folder_open_clicked(path_input: str) -> None:
@@ -565,6 +633,32 @@ def _render_hero_header() -> None:
     )
 
 
+@st.fragment(run_every=_PREVIEW_REFRESH_S)
+def _render_live_preview_fragment() -> None:
+    """Continuously refresh only the live preview and cue badge."""
+    folder_slug: str = st.session_state["folder_slug"]
+    camera_index = int(st.session_state["camera_index"])
+
+    st.subheader("Webcam")
+
+    cs = _cue_stream(folder_slug, st.session_state["cue_mode"], camera_index)
+    frame_slot = st.empty()
+    cue_slot = st.empty()
+    _render_webcam_tile(cs, frame_slot, cue_slot)
+
+    if cs is not None and st.session_state["cue_mode"] == "Live MediaPipe":
+        if not cs.is_healthy():
+            st.warning("Live stream stalled — click ↻ Restart stream.")
+
+    reason = st.session_state.get("_live_unavailable")
+    if reason:
+        short = reason.split(":", 1)[-1].strip() if ":" in reason else reason
+        st.warning(
+            f"Live MediaPipe is unavailable on this machine ({short}). "
+            "Falling back to Simulated cue log mode."
+        )
+
+
 # ---------- left column: hero header, webcam, camera selectbox, cue badge, mode, reset ----------
 def _render_left(left) -> None:
     """Render hero header + Switch-folder expander, webcam tile, camera selectbox,
@@ -584,53 +678,33 @@ def _render_left(left) -> None:
             _reset_session(st.session_state)
         st.session_state["_active_folder_slug"] = folder_slug
 
-        # Webcam tile — fetch CueStream FIRST (may rerun via factory).
-        st.subheader("Webcam")
-        camera_index = int(st.session_state["camera_index"])
-        cs = _cue_stream(folder_slug, st.session_state["cue_mode"], camera_index)
+        _render_live_preview_fragment()
 
-        frame_slot = st.empty()
-        cue_slot = st.empty()
-        _render_webcam_tile(cs, frame_slot, cue_slot)
-
-        # D-21: stall banner (auto-render whenever the producer goes silent)
-        if cs is not None and st.session_state["cue_mode"] == "Live MediaPipe":
-            if not cs.is_healthy():
-                st.warning("Live stream stalled — click ↻ Restart stream.")
-
-        # D-20: ↻ Restart stream button
         col_restart, _spacer = st.columns([1, 3])
         with col_restart:
             if st.button("↻ Restart stream", type="secondary", key="restart_stream_btn"):
-                # Signal the existing stream to stop (2 s thread-join timeout per D-20).
                 try:
+                    cs = _cue_stream(
+                        folder_slug,
+                        st.session_state["cue_mode"],
+                        int(st.session_state["camera_index"]),
+                    )
                     if cs is not None:
                         cs.stop(timeout_s=2.0)
                 except Exception:
                     pass
-                _cue_stream.clear()  # cache_resource invalidate
+                _cue_stream.clear()
                 st.toast("Restarting cue stream…", icon="🔄")
                 st.rerun()
 
-        # MediaPipe-unavailable banner (yellow / warning)
-        reason = st.session_state.get("_live_unavailable")
-        if reason:
-            short = reason.split(":", 1)[-1].strip() if ":" in reason else reason
-            st.warning(
-                f"Live MediaPipe is unavailable on this machine ({short}). "
-                "Falling back to Simulated cue log mode."
-            )
-
         st.write("")
 
-        # D-19: camera selectbox (LIVE mode only); numeric fallback if 0 cameras detected
         if st.session_state["cue_mode"] == "Live MediaPipe":
+            camera_index = int(st.session_state["camera_index"])
             cams = _enumerate_cameras()
             if cams:
-                # Build options as (index, "Camera 0 — FaceTime") tuples
                 labels = [f"{c['name']} (index {c['index']})" for c in cams]
                 indexes = [c["index"] for c in cams]
-                # Find the currently selected index in the detected list (else first)
                 try:
                     default_pos = indexes.index(camera_index)
                 except ValueError:
@@ -645,10 +719,9 @@ def _render_left(left) -> None:
                 chosen_idx = indexes[pick]
                 if chosen_idx != camera_index:
                     st.session_state["_pending_camera_index"] = chosen_idx
-                    _cue_stream.clear()  # invalidate so next pass builds fresh CueStream
+                    _cue_stream.clear()
                     st.rerun()
             else:
-                # Numeric fallback per D-19
                 manual = st.number_input(
                     "Camera index (no cameras auto-detected)",
                     min_value=0, max_value=8, value=camera_index, step=1,
@@ -883,7 +956,7 @@ def _on_accept(n: int, response_text: str, top_bucket: Optional[str]) -> None:
     # like the turn was *committed* (the chat trail above shows it landed).
     st.session_state["last_response"] = None
     st.session_state.pop("_last_query", None)
-    st.session_state["partner_q"] = ""  # clear the input for the next turn
+    st.session_state["_pending_partner_q"] = ""
     st.toast(f"Candidate {n} accepted.", icon="✅")
     st.rerun()
 

@@ -83,6 +83,49 @@ def test_md_without_headers_falls_through_to_plain_split(tmp_path: Path):
     assert "plain markdown" in chunks[0]["text"]
 
 
+def test_txt_splits_on_blank_lines(tmp_path: Path):
+    """A .txt with blank-line-separated sections should yield one chunk per section.
+
+    Mirrors the layout of user-folder preferences/social .txt files —
+    a short label line, a few bullet body lines, blank line, repeat.
+    Without per-section splitting, retrieval over a music query was
+    diluted by Books/Food/TV/Hobbies content sharing the same chunk.
+    """
+    txt = textwrap.dedent("""
+    Music
+    - Jazz mostly. Bill Evans, Brad Mehldau.
+    - Some classical too.
+
+    Books
+    - Sci-fi is the comfort genre.
+
+    Food
+    - Strong opinions about biryani.
+    """).strip()
+    p = tmp_path / "preferences.txt"
+    p.write_text(txt, encoding="utf-8")
+    chunks = list(chunk_text(p))
+    assert len(chunks) == 3
+    texts = [c["text"] for c in chunks]
+    assert any("Music" in t and "Brad Mehldau" in t for t in texts)
+    assert any("Books" in t and "Sci-fi" in t for t in texts)
+    assert any("Food" in t and "biryani" in t for t in texts)
+    # Cross-topic isolation: the music chunk must NOT also contain the
+    # Books / Food labels (the bug this test pins down).
+    music_chunk = next(t for t in texts if "Music" in t)
+    assert "Books" not in music_chunk
+    assert "Food" not in music_chunk
+
+
+def test_txt_without_blank_lines_falls_through(tmp_path: Path):
+    """Wall-of-text .txt with no blank lines should behave exactly as before."""
+    p = tmp_path / "wall.txt"
+    p.write_text("one two three four five six seven eight.", encoding="utf-8")
+    chunks = list(chunk_text(p))
+    assert len(chunks) == 1
+    assert "one two" in chunks[0]["text"]
+
+
 def test_chunk_record_field_shape(tmp_path: Path):
     p = tmp_path / "x.txt"
     p.write_text("alpha beta gamma", encoding="utf-8")

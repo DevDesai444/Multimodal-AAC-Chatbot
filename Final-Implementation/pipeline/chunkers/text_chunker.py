@@ -1,6 +1,9 @@
 """Plain-text + Markdown chunker (Plan 02-05; D-10).
 
-For .txt: simple 400-token windows with 50-token overlap.
+For .txt: pre-split on blank-line section boundaries when present, then
+          window each section in 400-token chunks with 50-token overlap.
+          Falls through to a single-section window when the file has no
+          blank lines (wall of text).
 For .md:  pre-split on level-1 / level-2 markdown headers (`#` / `##`)
           before windowing — preserves semantic boundaries even when
           two sections would fit in one chunk.
@@ -20,15 +23,18 @@ from pipeline.chunkers import (
 )
 
 _MD_HEADER_RE = re.compile(r"^(#{1,6})\s+", re.MULTILINE)
+_BLANK_LINE_RE = re.compile(r"\n[ \t]*\n")
 
 
 def chunk_text(path: Path) -> Iterable[ChunkRecord]:
     raw = path.read_text(encoding="utf-8", errors="replace")
     name = path.name
-    is_md = path.suffix.lower() == ".md"
+    ext = path.suffix.lower()
 
-    if is_md and _MD_HEADER_RE.search(raw):
+    if ext == ".md" and _MD_HEADER_RE.search(raw):
         sections = _split_on_markdown_headers(raw)
+    elif ext == ".txt" and _BLANK_LINE_RE.search(raw):
+        sections = _split_on_blank_lines(raw)
     else:
         sections = [raw]
 
@@ -40,6 +46,18 @@ def chunk_text(path: Path) -> Iterable[ChunkRecord]:
                 bucket=None,
                 text=chunk,
             )
+
+
+def _split_on_blank_lines(raw: str) -> List[str]:
+    """Split a plain-text doc on blank-line boundaries.
+
+    Blank line = a line that contains only whitespace. Each returned
+    section preserves its full original content (including any header-
+    style label line at the top) so the embedder gets a self-describing
+    chunk. Empty sections are dropped.
+    """
+    parts = re.split(r"\n[ \t]*\n+", raw)
+    return [p.strip() for p in parts if p.strip()]
 
 
 def _split_on_markdown_headers(raw: str) -> List[str]:

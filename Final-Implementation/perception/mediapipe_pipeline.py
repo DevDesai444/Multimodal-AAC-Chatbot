@@ -115,6 +115,10 @@ class CueStream:
         # Cached most-recent fresh event (label, ts_ms)
         self._latest_label: Optional[str] = None
         self._latest_ts_ms: Optional[int] = None
+        # Activity heartbeat for stream health:
+        #   - LIVE mode updates this on every captured frame, even if no cue fires.
+        #   - SIMULATED mode updates this when an event is enqueued.
+        self._last_activity_ts_ms: Optional[int] = None
         self._latest_lock = threading.Lock()
 
         # If LIVE, eagerly verify the heavy stack is importable AND
@@ -199,6 +203,8 @@ class CueStream:
         )
         self._stop_evt.clear()
         self._start_ts_ms = int(time.time() * 1000)  # D-21: anchor for is_healthy() startup grace
+        with self._latest_lock:
+            self._last_activity_ts_ms = None
         self._thread.start()
 
     def stop(self, timeout_s: float = 1.0) -> None:
@@ -230,11 +236,11 @@ class CueStream:
           - More than STREAM_HEALTH_WINDOW_S seconds have elapsed since
             start() was called AND no event has yet fired (startup-grace window).
 
-        Returns True when an event has fired recently OR the stream is still
-        inside its startup-grace window.
+        Returns True when recent stream activity has been observed OR the
+        stream is still inside its startup-grace window.
 
         Streamlit's app.py (Plan 02-09) polls this at the same cadence as
-        latest_cue() and surfaces a yellow "Live stream stalled — click ↻
+        latest_cue() and surfaces a yellow "Live stream stalled - click ↻
         Restart stream." banner whenever it returns False.
         """
         if self._thread is None or not self._thread.is_alive():
@@ -242,7 +248,7 @@ class CueStream:
         now_ms = int(time.time() * 1000)
         window_ms = int(config.STREAM_HEALTH_WINDOW_S * 1000)
         with self._latest_lock:
-            last_ts = self._latest_ts_ms
+            last_ts = self._last_activity_ts_ms
             start_ts = self._start_ts_ms
         if last_ts is not None:
             return (now_ms - last_ts) <= window_ms
@@ -401,6 +407,8 @@ class CueStream:
                     self._latest_frame_rgb = frame_rgb
 
                 ts_ms = int(time.time() * 1000)
+                with self._latest_lock:
+                    self._last_activity_ts_ms = ts_ms
 
                 # Gesture
                 hand_label = self._classify_hand_frame(hands, frame_rgb)
@@ -507,19 +515,15 @@ class CueStream:
     def _map_to_closed_set(events: list[CueEvent]) -> list[CueEvent]:
         """Translate gesture/affect labels into pipeline.config.CUE_LABELS.
 
-        thumbs_down is not in the closed set; map to head_nod_neg
-        (negation cue) per CONTEXT.md `<decisions>` guidance.
-        Everything else stays as-is if already in CUE_LABELS,
-        otherwise dropped.
+        Post-pivot: thumbs_down is now a first-class member of the closed
+        set (CUE_LABELS) so it flows through unchanged. Labels that are not
+        in CUE_LABELS are silently dropped.
         """
-        out = []
-        for ev in events:
-            label = ev.label
-            if label == THUMBS_DOWN:
-                label = "head_nod_neg"
-            if label in CUE_LABELS:
-                out.append(CueEvent(label=label, ts_ms=ev.ts_ms))
-        return out
+        return [
+            CueEvent(label=ev.label, ts_ms=ev.ts_ms)
+            for ev in events
+            if ev.label in CUE_LABELS
+        ]
 
     # ---- queue helper ----
 
@@ -536,3 +540,4 @@ class CueStream:
         with self._latest_lock:
             self._latest_label = ev.label
             self._latest_ts_ms = ev.ts_ms
+            self._last_activity_ts_ms = ev.ts_ms

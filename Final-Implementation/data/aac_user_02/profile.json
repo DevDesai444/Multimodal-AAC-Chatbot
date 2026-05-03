@@ -12,6 +12,7 @@
   ],
   "cue_calibration": {
     "thumbs_up": "enthusiastic agreement - respond with excitement",
+    "thumbs_down": "firm no - decline directly without softening",
     "head_nod_neg": "gentle correction - soften tone and clarify",
     "smile": "joy - amplify warmth in response",
     "head_shake": "confusion - simplify and re-explain",

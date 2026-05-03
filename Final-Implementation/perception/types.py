@@ -21,13 +21,13 @@ class CueEvent:
 
     Attributes:
         label: One of pipeline.config.CUE_LABELS — i.e. one of
-            {"thumbs_up", "head_nod_neg", "smile", "head_shake",
-            "neutral"}. The cue resolver in pipeline.cue_resolver
-            only understands these five strings; emitting any other
-            label is a contract violation. The classifier helpers
-            (gesture_classifier, affect_classifier) MAY return their
-            own pre-mapping labels (e.g. "thumbs_down") but MUST
-            translate before constructing a CueEvent.
+            {"thumbs_up", "thumbs_down", "head_nod_neg", "smile",
+            "head_shake", "neutral"}. The cue resolver in
+            pipeline.cue_resolver only understands these six strings;
+            emitting any other label is a contract violation. The
+            classifier helpers (gesture_classifier, affect_classifier)
+            return labels already inside CUE_LABELS (post-pivot
+            thumbs_down is first-class).
         ts_ms: Unix timestamp in milliseconds (int(time.time() *
             1000)). Used by debounce window comparisons and by
             CueStream.latest_cue() to compute age_seconds.

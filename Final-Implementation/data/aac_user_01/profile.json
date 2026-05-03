@@ -12,6 +12,7 @@
   ],
   "cue_calibration": {
     "thumbs_up": "affirmative - boost positive tone",
+    "thumbs_down": "strong disagreement - express firm pushback",
     "head_nod_neg": "disagreement - express mild pushback",
     "smile": "happy - keep it light",
     "head_shake": "no - politely decline or correct",

@@ -33,23 +33,23 @@ from perception.types import CueEvent
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 # Expanded 16-event default sequence, 4-second spacing.
-# Covers all 5 CUE_LABELS at least 2x with some realistic clusters
-# (e.g. agreement bursts: thumbs_up + smile back-to-back; disagreement
-# bursts: head_shake + head_nod_neg). Long enough that a partner can
-# submit ~30 queries before it loops back to the start.
+# Covers all 6 CUE_LABELS at least 2x with realistic clusters
+# (e.g. agreement burst: thumbs_up + smile; disagreement escalation:
+# head_shake + head_nod_neg + thumbs_down). Long enough that a partner
+# can submit ~30 queries before it loops back to the start.
 DEFAULT_INLINE_SEQUENCE: list[str] = [
     "thumbs_up",     # 0s   — yes
     "smile",         # 4s   — warmth
     "neutral",       # 8s   — no constraint
     "head_shake",    # 12s  — no
     "head_nod_neg",  # 16s  — soft no
-    "neutral",       # 20s
-    "thumbs_up",     # 24s  — yes
-    "thumbs_up",     # 28s  — strong yes (cluster)
-    "smile",         # 32s  — happy
-    "neutral",       # 36s
-    "head_shake",    # 40s  — no (cluster)
-    "head_nod_neg",  # 44s  — softer no (cluster)
+    "thumbs_down",   # 20s  — emphatic no (escalation)
+    "thumbs_up",     # 24s  — recovery → yes
+    "smile",         # 28s  — happy
+    "neutral",       # 32s
+    "head_shake",    # 36s  — no (cluster)
+    "thumbs_down",   # 40s  — strong no (cluster)
+    "head_nod_neg",  # 44s  — softer no
     "smile",         # 48s  — recovery
     "thumbs_up",     # 52s
     "neutral",       # 56s

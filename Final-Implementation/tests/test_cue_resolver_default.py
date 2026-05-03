@@ -59,6 +59,7 @@ def test_d15_default_constant_canonical_values():
     """D-15: exact default-string mapping per CONTEXT.md table."""
     assert DEFAULT_CUE_CALIBRATION == {
         "thumbs_up":    "affirmative — confirm and continue",
+        "thumbs_down":  "strong disagreement — push back firmly but stay respectful",
         "head_shake":   "negative — disagree gently",
         "head_nod_neg": "negative — acknowledge and pivot",
         "smile":        "positive — warm tone",
