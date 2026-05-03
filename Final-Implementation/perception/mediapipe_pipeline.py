@@ -427,6 +427,23 @@ class CueStream:
                 sleep_for = config.FRAME_INTERVAL_S - elapsed
                 if sleep_for > 0:
                     time.sleep(sleep_for)
+        except AttributeError as e:
+            # Known mediapipe-protobuf mismatch surface (mediapipe 0.10 +
+            # protobuf 6.x): packet_getter calls SymbolDatabase.GetPrototype
+            # which was removed in protobuf 5+. Log ONCE per loop and exit
+            # cleanly so stderr isn't spammed every frame. The UI radio
+            # ("Cue source") lets the user pick "Simulated cue log" — that
+            # path doesn't go through mediapipe at all.
+            if "GetPrototype" in str(e) or "SymbolDatabase" in str(e):
+                _logger.error(
+                    "Live cue loop disabled: mediapipe/protobuf incompatibility (%s). "
+                    "Switch to 'Simulated cue log' in the UI to use cue events. "
+                    "To restore LIVE: pip install --upgrade --force-reinstall "
+                    "'protobuf>=4.25.3,<5'",
+                    e,
+                )
+            else:
+                _logger.exception("Live cue loop crashed")
         except Exception:
             _logger.exception("Live cue loop crashed")
         finally:

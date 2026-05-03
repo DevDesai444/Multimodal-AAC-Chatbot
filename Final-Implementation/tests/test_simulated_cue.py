@@ -16,9 +16,16 @@ from perception.simulated_cue import (
 from perception.types import CueEvent
 
 
-def test_unknown_persona_id_raises():
-    with pytest.raises(ValueError, match="Unknown persona_id"):
-        SimulatedCueSource("aac_user_99")
+def test_arbitrary_persona_id_does_not_raise():
+    """Post-pivot Plan 02-09 follow-up: SimulatedCueSource accepts ANY
+    folder slug (Jeet's was 'jeet'); the previous 3-persona allowlist
+    that crashed user-bound folders is removed."""
+    src = SimulatedCueSource("jeet")            # arbitrary user-folder slug
+    assert src.persona_id == "jeet"
+    src2 = SimulatedCueSource("dev-desai")      # another arbitrary slug
+    assert src2.persona_id == "dev-desai"
+    src3 = SimulatedCueSource("aac_user_99")    # previously raised
+    assert src3.persona_id == "aac_user_99"
 
 
 def test_known_persona_id_constructs():
@@ -32,21 +39,26 @@ def test_default_inline_sequence_yielded_when_no_file(tmp_path):
     path = tmp_path / "no_such.jsonl"
     src = SimulatedCueSource("aac_user_01", path=path)
     events = list(src.stream())
-    assert len(events) == 8
+    # Expanded post-pivot: 16 events @ 4s spacing (was 8 @ 5s)
+    assert len(events) == 16
     assert [e.label for e in events] == DEFAULT_INLINE_SEQUENCE
     assert all(isinstance(e, CueEvent) for e in events)
-    # Each event 5 s apart in ms
+    # Each event 4 s apart in ms
     deltas = [
         events[i + 1].ts_ms - events[i].ts_ms for i in range(len(events) - 1)
     ]
-    assert all(d == 5000 for d in deltas), f"deltas={deltas}"
+    assert all(d == 4000 for d in deltas), f"deltas={deltas}"
 
 
-def test_default_inline_sequence_constant_matches_context():
-    assert DEFAULT_INLINE_SEQUENCE == [
-        "thumbs_up", "smile", "head_shake", "neutral",
-        "thumbs_up", "head_nod_neg", "smile", "neutral",
-    ]
+def test_default_inline_sequence_covers_all_cue_labels():
+    """Post-pivot expanded sequence: every label in CUE_LABELS appears at
+    least twice across the 16 events. This is what gives the demo a
+    'noticeably richer' Simulated cue log feel."""
+    from pipeline.config import CUE_LABELS
+    counts = {label: DEFAULT_INLINE_SEQUENCE.count(label) for label in CUE_LABELS}
+    for label, n in counts.items():
+        assert n >= 2, f"label {label!r} appears only {n}× in default sequence"
+    assert len(DEFAULT_INLINE_SEQUENCE) == 16
 
 
 def test_jsonl_file_parsed_when_present(tmp_path):
@@ -91,7 +103,7 @@ def test_empty_jsonl_falls_back_to_default(tmp_path):
     path.touch()
     src = SimulatedCueSource("aac_user_01", path=path)
     events = list(src.stream())
-    assert len(events) == 8
+    assert len(events) == 16  # post-pivot expanded sequence
     assert [e.label for e in events] == DEFAULT_INLINE_SEQUENCE
 
 

@@ -849,7 +849,11 @@ def _on_accept(n: int, response_text: str, top_bucket: Optional[str]) -> None:
        (evidence == []) skip the prior bump (top_bucket is None).
     2. Append {'partner': last_query, 'aac': response_text} to
        session history; truncate to last pl_config.CONV_WINDOW turns.
-    3. Toast + rerun so the bar chart re-renders with the new prior.
+    3. Clear last_response so the 3-candidate row + inspector disappear
+       (the accepted turn moves into the conversation history above the
+       partner-input form so the user sees their choice land); also
+       clear partner_q so the input box resets for the next turn.
+    4. Toast + rerun so the bar chart re-renders with the new prior.
     """
     folder_slug = st.session_state["folder_slug"]
     if top_bucket:
@@ -860,8 +864,57 @@ def _on_accept(n: int, response_text: str, top_bucket: Optional[str]) -> None:
         {"partner": partner_q, "aac": response_text}
     )
     st.session_state["history"] = st.session_state["history"][-pl_config.CONV_WINDOW:]
+    # Visible reset: drop the candidate row + inspector so the accept feels
+    # like the turn was *committed* (the chat trail above shows it landed).
+    st.session_state["last_response"] = None
+    st.session_state.pop("_last_query", None)
+    st.session_state["partner_q"] = ""  # clear the input for the next turn
     st.toast(f"Candidate {n} accepted.", icon="✅")
     st.rerun()
+
+
+def _render_conversation() -> None:
+    """Render the accumulated partner ↔ AAC chat history above the input form.
+
+    Each turn is shown as a partner bubble (left, neutral grey) followed by
+    the AAC user's accepted response (right, primary-tinted). Truncated to
+    the last pl_config.CONV_WINDOW=4 turns the same way the pipeline reads
+    them — so what the user sees is exactly what gets fed into respond()
+    on the next submit.
+    """
+    history = st.session_state.get("history", []) or []
+    if not history:
+        return
+    name = st.session_state.get("folder_display_name") or "AAC user"
+    st.markdown(
+        f"<div style='font-size:14px;font-weight:600;color:#1F2937;"
+        f"margin-bottom:8px;'>Conversation (last {len(history)})</div>",
+        unsafe_allow_html=True,
+    )
+    for turn in history:
+        partner = (turn.get("partner") or "").strip()
+        aac = (turn.get("aac") or "").strip()
+        if partner:
+            st.markdown(
+                "<div style='display:flex;justify-content:flex-start;"
+                "margin-bottom:6px;'>"
+                "<div style='max-width:75%;padding:8px 12px;border-radius:12px 12px 12px 4px;"
+                "background:#F3F4F6;color:#1F2937;font-size:14px;line-height:1.4;'>"
+                f"<div style='font-size:11px;color:#6B7280;margin-bottom:2px;'>Partner</div>"
+                f"{partner}</div></div>",
+                unsafe_allow_html=True,
+            )
+        if aac:
+            st.markdown(
+                "<div style='display:flex;justify-content:flex-end;"
+                "margin-bottom:14px;'>"
+                "<div style='max-width:75%;padding:8px 12px;border-radius:12px 12px 4px 12px;"
+                "background:#1E40AF;color:#FFFFFF;font-size:14px;line-height:1.4;'>"
+                f"<div style='font-size:11px;color:#BFDBFE;margin-bottom:2px;'>{name}</div>"
+                f"{aac}</div></div>",
+                unsafe_allow_html=True,
+            )
+    st.markdown("<div style='margin-bottom:16px;'></div>", unsafe_allow_html=True)
 
 
 # ---- inspector helpers (UI-06) ----
@@ -1091,6 +1144,9 @@ def _render_right(right) -> None:
     with right:
         st.title("Multimodal AAC Demo")
 
+        # Conversation history (only shows after at least one accepted turn)
+        _render_conversation()
+
         # Partner input + Submit (UI-04) — st.form so Enter triggers submit
         with st.form("partner_form", clear_on_submit=False):
             query = st.text_input(
@@ -1106,16 +1162,22 @@ def _render_right(right) -> None:
 
         last = st.session_state.get("last_response")
         if last is None:
-            st.info(
-                "Submit a partner utterance to see retrieval, intent class, "
-                "and latency for this turn."
-            )
-            st.markdown(
-                "<div style='color:#6B7280;font-size:16px;'>"
-                "Three candidate responses will appear here after you submit."
-                "</div>",
-                unsafe_allow_html=True,
-            )
+            # Empty state — show the prompt unless the user has already
+            # accepted at least one turn (in which case the conversation
+            # trail above is the implicit "we're ready for the next turn").
+            if not st.session_state.get("history"):
+                st.info(
+                    "Submit a partner utterance to see retrieval, intent class, "
+                    "and latency for this turn."
+                )
+                st.markdown(
+                    "<div style='color:#6B7280;font-size:16px;'>"
+                    "Three candidate responses will appear here after you submit."
+                    "</div>",
+                    unsafe_allow_html=True,
+                )
+            else:
+                st.caption("Type the next partner utterance above to continue the conversation.")
             return
 
         _render_candidates(last)

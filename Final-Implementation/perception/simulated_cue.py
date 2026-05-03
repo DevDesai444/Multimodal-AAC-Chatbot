@@ -4,25 +4,22 @@ sources transparently via the `cue_mode` toggle.
 
 Implements CUE-05 from .planning/REQUIREMENTS.md.
 
-File path resolution mirrors pipeline.data_loader (DATA_DIR computed
-relative to project root via parent.parent on __file__).
-Unknown persona_id raises ValueError with the same message shape as
-pipeline.data_loader.load_profile.
+File path resolution mirrors pipeline.data_loader. Per-persona JSONL
+logs are looked up at `data/cue_log_<persona_id>.jsonl`; if no log
+exists the inline default sequence is used.
 
-Default behaviour (no JSONL on disk):
-    Yield an inline 8-event sequence at 5-second intervals:
-        thumbs_up, smile, head_shake, neutral,
-        thumbs_up, head_nod_neg, smile, neutral
-    These labels are all in pipeline.config.CUE_LABELS (plus
-    head_nod_neg + neutral). The sequence is canonical per
-    02-CONTEXT.md `<decisions>` "Simulated cue source".
+Post-pivot Plan 02-09 follow-up: the previous 3-persona allowlist
+guard was removed so user-bound folder slugs (e.g. `jeet`, `dev-desai`)
+no longer crash SimulatedCueSource. Validation is now folder-existence
+based via `data/cue_log_<slug>.jsonl` presence; unknown slugs fall
+through to the inline default sequence (which is what the demo wants
+anyway).
 
-PERSONA_IDS is imported at the call-site (inside __init__) rather
-than at module-top to keep import-time coupling between pipeline.*
-and perception.* one-directional, matching the call-site discipline
-established in PATTERNS.md ("Constants imported, never inlined" +
-the broader rule that perception only depends on pipeline at the
-single point where the closed cue/persona vocabulary is enforced).
+Default behaviour (no JSONL on disk): yield an inline 16-event
+sequence at 4-second intervals exercising every cue in
+pipeline.config.CUE_LABELS multiple times. The expanded sequence
+gives a noticeably richer Simulated cue log mode for live demos
+where the partner can submit ~30+ queries while the cues cycle.
 """
 from __future__ import annotations
 
@@ -35,19 +32,30 @@ from perception.types import CueEvent
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
-# Canonical 8-event default sequence, 5-second spacing
-# (02-CONTEXT.md `<decisions>` "Simulated cue source").
+# Expanded 16-event default sequence, 4-second spacing.
+# Covers all 5 CUE_LABELS at least 2x with some realistic clusters
+# (e.g. agreement bursts: thumbs_up + smile back-to-back; disagreement
+# bursts: head_shake + head_nod_neg). Long enough that a partner can
+# submit ~30 queries before it loops back to the start.
 DEFAULT_INLINE_SEQUENCE: list[str] = [
-    "thumbs_up",
-    "smile",
-    "head_shake",
-    "neutral",
-    "thumbs_up",
-    "head_nod_neg",
-    "smile",
-    "neutral",
+    "thumbs_up",     # 0s   — yes
+    "smile",         # 4s   — warmth
+    "neutral",       # 8s   — no constraint
+    "head_shake",    # 12s  — no
+    "head_nod_neg",  # 16s  — soft no
+    "neutral",       # 20s
+    "thumbs_up",     # 24s  — yes
+    "thumbs_up",     # 28s  — strong yes (cluster)
+    "smile",         # 32s  — happy
+    "neutral",       # 36s
+    "head_shake",    # 40s  — no (cluster)
+    "head_nod_neg",  # 44s  — softer no (cluster)
+    "smile",         # 48s  — recovery
+    "thumbs_up",     # 52s
+    "neutral",       # 56s
+    "smile",         # 60s
 ]
-_DEFAULT_INTERVAL_S = 5.0
+_DEFAULT_INTERVAL_S = 4.0
 
 
 class SimulatedCueSource:
@@ -59,15 +67,9 @@ class SimulatedCueSource:
         path: Optional[Path] = None,
         replay: bool = False,
     ) -> None:
-        # Call-site import: keeps the pipeline -> perception coupling
-        # one-directional and avoids any chance of an import-time cycle
-        # if pipeline.config ever needs a perception type later.
-        from pipeline.config import PERSONA_IDS
-
-        if persona_id not in PERSONA_IDS:
-            raise ValueError(
-                f"Unknown persona_id: {persona_id}. Expected one of {PERSONA_IDS}"
-            )
+        # Post-pivot Plan 02-09 follow-up: NO allowlist check.
+        # Arbitrary user-bound folder slugs are accepted; if there's no
+        # cue_log_<slug>.jsonl on disk, the inline default sequence runs.
         self.persona_id = persona_id
         self.path = (
             Path(path)
