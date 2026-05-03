@@ -428,7 +428,9 @@ def _render_folder_picker(container, *, expanded: bool) -> None:
     history = _load_folder_history()
     recent = history.get("folders", [])
 
-    box = container if expanded else container.expander("Switch folder", expanded=False)
+    # `container` may be the streamlit module itself (passed from main() and _render_left),
+    # which is NOT a context manager. Wrap it in container.container() so `with box:` works.
+    box = container.container() if expanded else container.expander("Switch folder", expanded=False)
     with box:
         if expanded:
             st.markdown(
