@@ -19,7 +19,7 @@
 
 ---
 
-## Phase 1 — Pipeline Core (headless, simulated cues)
+## Phase 1: Pipeline Core (headless, simulated cues)
 
 **Window**: 2026-05-01, ~5 hours.
 
@@ -108,7 +108,7 @@ smoke test green; an ad-hoc CLI like `python -c "from pipeline import respond; p
 
 ---
 
-## Phase 2 — Multimodal Perception + Streamlit Demo  ⚠ **SUPERSEDED 2026-05-02 — replan in flight**
+## Phase 2: Multimodal Perception + Streamlit Demo  ⚠ **SUPERSEDED 2026-05-02 — replan in flight**
 
 > **Pivot.** During `/gsd-verify-work 2` the owner rejected the
 > 3-hardcoded-persona product surface in favour of a folder-driven AAC
@@ -240,7 +240,7 @@ laptop without restarting the app.
 
 ---
 
-## Phase 3 — Bonus Features
+## Phase 3: Bonus Features
 
 **Window**: 2026-05-01 late evening + 2026-05-02 morning, ~4 hours.
 
@@ -316,7 +316,7 @@ recorded video.
 
 ---
 
-## Phase 4 — Evaluation Suite + NLI Faithfulness + Ablations
+## Phase 4: Evaluation Suite + NLI Faithfulness + Ablations
 
 **Window**: 2026-05-02 afternoon, ~4 hours.
 
@@ -381,7 +381,7 @@ the paper cites; the eval script is rerunnable from a clean clone.
 
 ---
 
-## Phase 5 — Paper, Demo Video, Slides, Submission
+## Phase 5: Paper, Demo Video, Slides, Submission
 
 **Window**: 2026-05-03 (video due) → 2026-05-06 (paper + in-class).
 
