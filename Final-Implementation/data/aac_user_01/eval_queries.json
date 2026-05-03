@@ -1,0 +1,155 @@
+[
+  {
+    "query": "What time does Alex have his tube feed?",
+    "intent": "personal",
+    "bucket": "daily_routine",
+    "expected_keywords": [
+      "8am",
+      "1pm",
+      "6pm"
+    ]
+  },
+  {
+    "query": "What is Alex wife name?",
+    "intent": "personal",
+    "bucket": "family",
+    "expected_keywords": [
+      "Sam"
+    ]
+  },
+  {
+    "query": "Does Alex have any pets?",
+    "intent": "personal",
+    "bucket": "family",
+    "expected_keywords": [
+      "Biscuit"
+    ]
+  },
+  {
+    "query": "What medication does Alex take?",
+    "intent": "personal",
+    "bucket": "medical",
+    "expected_keywords": [
+      "Riluzole"
+    ]
+  },
+  {
+    "query": "What music does Alex like?",
+    "intent": "personal",
+    "bucket": "preferences",
+    "expected_keywords": [
+      "80s",
+      "Police"
+    ]
+  },
+  {
+    "query": "Who is Alex best friend?",
+    "intent": "personal",
+    "bucket": "social",
+    "expected_keywords": [
+      "Jordan"
+    ]
+  },
+  {
+    "query": "When does Alex caregiver arrive?",
+    "intent": "personal",
+    "bucket": "daily_routine",
+    "expected_keywords": [
+      "9am",
+      "Marcus"
+    ]
+  },
+  {
+    "query": "What show does Alex watch every evening?",
+    "intent": "personal",
+    "bucket": "daily_routine",
+    "expected_keywords": [
+      "Jeopardy"
+    ]
+  },
+  {
+    "query": "Tell me about Alex daughter",
+    "intent": "personal",
+    "bucket": "family",
+    "expected_keywords": [
+      "Lily",
+      "dinosaurs"
+    ]
+  },
+  {
+    "query": "What does Alex not want medically?",
+    "intent": "personal",
+    "bucket": "medical",
+    "expected_keywords": [
+      "ventilation"
+    ]
+  },
+  {
+    "query": "What did we just talk about?",
+    "intent": "contextual",
+    "bucket": null,
+    "expected_keywords": []
+  },
+  {
+    "query": "Can you repeat that?",
+    "intent": "contextual",
+    "bucket": null,
+    "expected_keywords": []
+  },
+  {
+    "query": "What were we discussing before?",
+    "intent": "contextual",
+    "bucket": null,
+    "expected_keywords": []
+  },
+  {
+    "query": "What is ALS?",
+    "intent": "open_domain",
+    "bucket": null,
+    "expected_keywords": [
+      "motor"
+    ]
+  },
+  {
+    "query": "How does a BiPAP machine work?",
+    "intent": "open_domain",
+    "bucket": null,
+    "expected_keywords": [
+      "pressure"
+    ]
+  },
+  {
+    "query": "What is the capital of France?",
+    "intent": "open_domain",
+    "bucket": null,
+    "expected_keywords": [
+      "Paris"
+    ]
+  },
+  {
+    "query": "Who won the NBA finals last year?",
+    "intent": "open_domain",
+    "bucket": null,
+    "expected_keywords": []
+  },
+  {
+    "query": "What are the side effects of Riluzole?",
+    "intent": "open_domain",
+    "bucket": null,
+    "expected_keywords": []
+  },
+  {
+    "query": "What is a PEG tube?",
+    "intent": "open_domain",
+    "bucket": null,
+    "expected_keywords": [
+      "feeding"
+    ]
+  },
+  {
+    "query": "Can you recommend a good movie?",
+    "intent": "open_domain",
+    "bucket": null,
+    "expected_keywords": []
+  }
+]

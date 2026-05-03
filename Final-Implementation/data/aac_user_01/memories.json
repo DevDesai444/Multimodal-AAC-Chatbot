@@ -1,0 +1,127 @@
+[
+  {
+    "bucket": "family",
+    "text": "Alex's wife is Sam. They married in 2015. Sam works as a nurse at OHSU.",
+    "id": "p1_fam_001"
+  },
+  {
+    "bucket": "family",
+    "text": "Alex has a daughter named Lily, age 6. Lily loves dinosaurs and drawing.",
+    "id": "p1_fam_002"
+  },
+  {
+    "bucket": "family",
+    "text": "Alex's dog is called Biscuit, a golden retriever. Biscuit sleeps next to Alex's wheelchair.",
+    "id": "p1_fam_003"
+  },
+  {
+    "bucket": "family",
+    "text": "Alex's parents live in Seattle. His mother calls every Sunday evening.",
+    "id": "p1_fam_004"
+  },
+  {
+    "bucket": "family",
+    "text": "Alex's brother Mike visits every other weekend and they watch NFL games together.",
+    "id": "p1_fam_005"
+  },
+  {
+    "bucket": "medical",
+    "text": "Alex takes Riluzole 50mg twice daily for ALS symptom management.",
+    "id": "p1_med_001"
+  },
+  {
+    "bucket": "medical",
+    "text": "Alex has a PEG feeding tube since March 2023. Tube feeds at 8am, 1pm, and 6pm.",
+    "id": "p1_med_002"
+  },
+  {
+    "bucket": "medical",
+    "text": "Alex uses a BiPAP ventilator at night. Settings: IPAP 14, EPAP 8.",
+    "id": "p1_med_003"
+  },
+  {
+    "bucket": "medical",
+    "text": "Alex's neurologist is Dr. Rivera at OHSU ALS Clinic. Next appointment: May 10.",
+    "id": "p1_med_004"
+  },
+  {
+    "bucket": "medical",
+    "text": "Alex does not want invasive ventilation. This is in his advance directive.",
+    "id": "p1_med_005"
+  },
+  {
+    "bucket": "daily_routine",
+    "text": "Alex wakes at 7am. Sam helps with morning hygiene. Breakfast tube feed at 8am.",
+    "id": "p1_daily_001"
+  },
+  {
+    "bucket": "daily_routine",
+    "text": "Alex spends 10am-12pm browsing tech news and Reddit on his computer.",
+    "id": "p1_daily_002"
+  },
+  {
+    "bucket": "daily_routine",
+    "text": "Alex watches Jeopardy every weekday at 7pm. This is non-negotiable.",
+    "id": "p1_daily_003"
+  },
+  {
+    "bucket": "daily_routine",
+    "text": "Alex's caregiver Marcus arrives at 9am on weekdays for physical therapy.",
+    "id": "p1_daily_004"
+  },
+  {
+    "bucket": "daily_routine",
+    "text": "Alex prefers lights off by 10pm. Sam reads to him before sleep.",
+    "id": "p1_daily_005"
+  },
+  {
+    "bucket": "preferences",
+    "text": "Alex loves 80s rock music. Favorite bands: The Police, Talking Heads, REM.",
+    "id": "p1_pref_001"
+  },
+  {
+    "bucket": "preferences",
+    "text": "Alex's favorite TV show is The Wire. He has watched it four times.",
+    "id": "p1_pref_002"
+  },
+  {
+    "bucket": "preferences",
+    "text": "Alex was a Python developer for 10 years. Still follows open source on GitHub.",
+    "id": "p1_pref_003"
+  },
+  {
+    "bucket": "preferences",
+    "text": "Alex prefers short, direct responses. Dislikes being spoken to like a patient.",
+    "id": "p1_pref_004"
+  },
+  {
+    "bucket": "preferences",
+    "text": "Alex's favorite food was spicy Thai food. He misses eating solid food.",
+    "id": "p1_pref_005"
+  },
+  {
+    "bucket": "social",
+    "text": "Alex's best friend is Jordan. Jordan visits monthly and brings craft beer.",
+    "id": "p1_soc_001"
+  },
+  {
+    "bucket": "social",
+    "text": "Alex is in an online ALS support forum. Username: glitch_wizard.",
+    "id": "p1_soc_002"
+  },
+  {
+    "bucket": "social",
+    "text": "Alex and Sam have date nights every Friday watching a movie after Lily sleeps.",
+    "id": "p1_soc_003"
+  },
+  {
+    "bucket": "social",
+    "text": "Alex dislikes pity. He prefers people treat him normally and make jokes.",
+    "id": "p1_soc_004"
+  },
+  {
+    "bucket": "social",
+    "text": "Alex mentors two junior developers remotely by email. Very meaningful to him.",
+    "id": "p1_soc_005"
+  }
+]

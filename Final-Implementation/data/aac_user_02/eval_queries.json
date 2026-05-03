@@ -1,0 +1,161 @@
+[
+  {
+    "query": "What is Maria favorite book?",
+    "intent": "personal",
+    "bucket": "preferences",
+    "expected_keywords": [
+      "Solitude"
+    ]
+  },
+  {
+    "query": "Who is Maria mother?",
+    "intent": "personal",
+    "bucket": "family",
+    "expected_keywords": [
+      "Rosa"
+    ]
+  },
+  {
+    "query": "What is Maria cat name?",
+    "intent": "personal",
+    "bucket": "family",
+    "expected_keywords": [
+      "Luna"
+    ]
+  },
+  {
+    "query": "What therapy does Maria attend?",
+    "intent": "personal",
+    "bucket": "medical",
+    "expected_keywords": [
+      "physiotherapy"
+    ]
+  },
+  {
+    "query": "What does Maria do in the afternoons?",
+    "intent": "personal",
+    "bucket": "daily_routine",
+    "expected_keywords": [
+      "painting"
+    ]
+  },
+  {
+    "query": "What medication does Maria take?",
+    "intent": "personal",
+    "bucket": "medical",
+    "expected_keywords": [
+      "Baclofen"
+    ]
+  },
+  {
+    "query": "What music does Maria like?",
+    "intent": "personal",
+    "bucket": "preferences",
+    "expected_keywords": [
+      "bossa"
+    ]
+  },
+  {
+    "query": "Does Maria have siblings?",
+    "intent": "personal",
+    "bucket": "family",
+    "expected_keywords": [
+      "Carlos"
+    ]
+  },
+  {
+    "query": "What time does Maria go to bed?",
+    "intent": "personal",
+    "bucket": "daily_routine",
+    "expected_keywords": [
+      "10:30"
+    ]
+  },
+  {
+    "query": "Is Maria writing anything?",
+    "intent": "personal",
+    "bucket": "social",
+    "expected_keywords": [
+      "memoir"
+    ]
+  },
+  {
+    "query": "What did we just discuss?",
+    "intent": "contextual",
+    "bucket": null,
+    "expected_keywords": []
+  },
+  {
+    "query": "Repeat the last thing you said",
+    "intent": "contextual",
+    "bucket": null,
+    "expected_keywords": []
+  },
+  {
+    "query": "What were we talking about?",
+    "intent": "contextual",
+    "bucket": null,
+    "expected_keywords": []
+  },
+  {
+    "query": "What is Cerebral Palsy?",
+    "intent": "open_domain",
+    "bucket": null,
+    "expected_keywords": [
+      "brain",
+      "motor"
+    ]
+  },
+  {
+    "query": "What is bossa nova?",
+    "intent": "open_domain",
+    "bucket": null,
+    "expected_keywords": [
+      "Brazilian",
+      "music"
+    ]
+  },
+  {
+    "query": "What is a power wheelchair?",
+    "intent": "open_domain",
+    "bucket": null,
+    "expected_keywords": [
+      "electric"
+    ]
+  },
+  {
+    "query": "Who wrote One Hundred Years of Solitude?",
+    "intent": "open_domain",
+    "bucket": null,
+    "expected_keywords": [
+      "Marquez"
+    ]
+  },
+  {
+    "query": "What is spastic diplegia?",
+    "intent": "open_domain",
+    "bucket": null,
+    "expected_keywords": [
+      "muscle",
+      "legs"
+    ]
+  },
+  {
+    "query": "What is watercolor painting?",
+    "intent": "open_domain",
+    "bucket": null,
+    "expected_keywords": [
+      "paint",
+      "water"
+    ]
+  },
+  {
+    "query": "What is feijoada?",
+    "intent": "open_domain",
+    "bucket": null,
+    "expected_keywords": [
+      "Brazilian",
+      "bean"
+    ]
+  }
+]
