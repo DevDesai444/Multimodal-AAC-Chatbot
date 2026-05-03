@@ -233,6 +233,12 @@ def _folder_has_supported_files(abs_path: str) -> tuple[bool, int]:
 
 # ---------- camera enumeration (D-19) ------------------------------------
 _PREFER_CAM_RE = re.compile(r"FaceTime|Built[-_ ]?in|Internal", re.IGNORECASE)
+# Set AAC_ALLOW_EXTERNAL_CAMERAS=1 in the env to expose iPhone Continuity
+# Camera, Desk View, and any USB webcams in the dropdown. Default is
+# built-in only — keeps the demo predictable on macOS where Continuity
+# Camera shows up as cv2 indices 1/2/3 alongside the FaceTime camera at
+# index 0 and would otherwise be the persisted choice on relaunch.
+_BUILTIN_ONLY = os.environ.get("AAC_ALLOW_EXTERNAL_CAMERAS", "").strip().lower() not in ("1", "true", "yes")
 
 
 def _enumerate_cameras() -> list[dict]:
@@ -268,6 +274,15 @@ def _enumerate_cameras() -> list[dict]:
                 pass
     # Sort: FaceTime / Built-in / Internal first, then by index ascending
     detected.sort(key=lambda d: (0 if _PREFER_CAM_RE.search(d["name"]) else 1, d["index"]))
+    # Built-in-only filter (default ON; set AAC_ALLOW_EXTERNAL_CAMERAS=1 to disable).
+    # Excludes iPhone Continuity Camera / Desk View / USB webcams.
+    if _BUILTIN_ONLY:
+        builtin = [d for d in detected if _PREFER_CAM_RE.search(d["name"])]
+        if builtin:
+            return builtin
+        # No name-recognizable built-in found (e.g. running on Linux/Windows
+        # where friendly names couldn't be extracted). Fall through to all
+        # detected cameras so the dropdown isn't empty.
     return detected
 
 
