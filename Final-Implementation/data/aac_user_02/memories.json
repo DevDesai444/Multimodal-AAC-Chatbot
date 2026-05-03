@@ -1,0 +1,127 @@
+[
+  {
+    "bucket": "family",
+    "text": "Maria's mother is Rosa. Rosa is Maria's primary caregiver and best friend.",
+    "id": "p2_fam_001"
+  },
+  {
+    "bucket": "family",
+    "text": "Maria has a younger brother Carlos, age 22. Carlos is studying nursing.",
+    "id": "p2_fam_002"
+  },
+  {
+    "bucket": "family",
+    "text": "Maria's cat is named Luna. Luna sleeps on Maria's lap during AAC sessions.",
+    "id": "p2_fam_003"
+  },
+  {
+    "bucket": "family",
+    "text": "Maria's father passed away in 2018. She speaks of him warmly and often.",
+    "id": "p2_fam_004"
+  },
+  {
+    "bucket": "family",
+    "text": "Maria's grandmother visits every Sunday for lunch. Maria loves these visits.",
+    "id": "p2_fam_005"
+  },
+  {
+    "bucket": "medical",
+    "text": "Maria has spasticity managed with Baclofen 20mg three times daily.",
+    "id": "p2_med_001"
+  },
+  {
+    "bucket": "medical",
+    "text": "Maria attends physiotherapy every Tuesday and Thursday at City Rehab Center.",
+    "id": "p2_med_002"
+  },
+  {
+    "bucket": "medical",
+    "text": "Maria uses a power wheelchair with head switch control.",
+    "id": "p2_med_003"
+  },
+  {
+    "bucket": "medical",
+    "text": "Maria's speech therapist is Dr. Patel. Sessions every Wednesday at 10am.",
+    "id": "p2_med_004"
+  },
+  {
+    "bucket": "medical",
+    "text": "Maria has no pain issues currently. She reports feeling healthy and strong.",
+    "id": "p2_med_005"
+  },
+  {
+    "bucket": "daily_routine",
+    "text": "Maria wakes at 8am. Rosa helps with morning routine. Breakfast at 9am.",
+    "id": "p2_daily_001"
+  },
+  {
+    "bucket": "daily_routine",
+    "text": "Maria spends afternoons painting with adaptive brushes. Art is her passion.",
+    "id": "p2_daily_002"
+  },
+  {
+    "bucket": "daily_routine",
+    "text": "Maria watches telenovelas at 6pm every evening with Rosa.",
+    "id": "p2_daily_003"
+  },
+  {
+    "bucket": "daily_routine",
+    "text": "Maria attends a weekly online book club on Friday evenings.",
+    "id": "p2_daily_004"
+  },
+  {
+    "bucket": "daily_routine",
+    "text": "Maria goes to bed at 10:30pm. She listens to audiobooks to fall asleep.",
+    "id": "p2_daily_005"
+  },
+  {
+    "bucket": "preferences",
+    "text": "Maria loves magical realism novels. Favorite: One Hundred Years of Solitude.",
+    "id": "p2_pref_001"
+  },
+  {
+    "bucket": "preferences",
+    "text": "Maria enjoys painting landscapes in watercolor. Work exhibited locally.",
+    "id": "p2_pref_002"
+  },
+  {
+    "bucket": "preferences",
+    "text": "Maria loves Brazilian music, especially bossa nova. Favorite: Elis Regina.",
+    "id": "p2_pref_003"
+  },
+  {
+    "bucket": "preferences",
+    "text": "Maria prefers warm, story-like responses over bullet points.",
+    "id": "p2_pref_004"
+  },
+  {
+    "bucket": "preferences",
+    "text": "Maria's favorite food is Rosa's homemade feijoada, served every Sunday.",
+    "id": "p2_pref_005"
+  },
+  {
+    "bucket": "social",
+    "text": "Maria's closest friend is Yuki, met through an online disability arts community.",
+    "id": "p2_soc_001"
+  },
+  {
+    "bucket": "social",
+    "text": "Maria volunteers for a disability advocacy group, helping new AAC users.",
+    "id": "p2_soc_002"
+  },
+  {
+    "bucket": "social",
+    "text": "Maria shares artwork on social media. Has 3000 Instagram followers.",
+    "id": "p2_soc_003"
+  },
+  {
+    "bucket": "social",
+    "text": "Maria dislikes when people finish her sentences. She wants to be heard fully.",
+    "id": "p2_soc_004"
+  },
+  {
+    "bucket": "social",
+    "text": "Maria is writing a memoir about life as an AAC user. Three chapters done.",
+    "id": "p2_soc_005"
+  }
+]

@@ -1,0 +1,162 @@
+[
+  {
+    "query": "What is Jamie special interest?",
+    "intent": "personal",
+    "bucket": "preferences",
+    "expected_keywords": [
+      "paleontology",
+      "dinosaur"
+    ]
+  },
+  {
+    "query": "What time does Jamie wake up?",
+    "intent": "personal",
+    "bucket": "daily_routine",
+    "expected_keywords": [
+      "7:15"
+    ]
+  },
+  {
+    "query": "What is Jamie pet name?",
+    "intent": "personal",
+    "bucket": "family",
+    "expected_keywords": [
+      "Pi",
+      "tortoise"
+    ]
+  },
+  {
+    "query": "What medication does Jamie take?",
+    "intent": "personal",
+    "bucket": "medical",
+    "expected_keywords": [
+      "Aripiprazole"
+    ]
+  },
+  {
+    "query": "Who is Jamie mother?",
+    "intent": "personal",
+    "bucket": "family",
+    "expected_keywords": [
+      "Sarah"
+    ]
+  },
+  {
+    "query": "What does Jamie do from 2 to 4pm?",
+    "intent": "personal",
+    "bucket": "daily_routine",
+    "expected_keywords": [
+      "dinosaur",
+      "database"
+    ]
+  },
+  {
+    "query": "Does Jamie have any friends?",
+    "intent": "personal",
+    "bucket": "social",
+    "expected_keywords": [
+      "Sam"
+    ]
+  },
+  {
+    "query": "What does Jamie dislike in conversations?",
+    "intent": "personal",
+    "bucket": "preferences",
+    "expected_keywords": [
+      "small talk"
+    ]
+  },
+  {
+    "query": "What sensory issues does Jamie have?",
+    "intent": "personal",
+    "bucket": "medical",
+    "expected_keywords": [
+      "noise",
+      "sensory"
+    ]
+  },
+  {
+    "query": "What class does Jamie attend?",
+    "intent": "personal",
+    "bucket": "daily_routine",
+    "expected_keywords": [
+      "college",
+      "programming"
+    ]
+  },
+  {
+    "query": "What did we just say?",
+    "intent": "contextual",
+    "bucket": null,
+    "expected_keywords": []
+  },
+  {
+    "query": "Go back to what we discussed",
+    "intent": "contextual",
+    "bucket": null,
+    "expected_keywords": []
+  },
+  {
+    "query": "Remind me what we talked about",
+    "intent": "contextual",
+    "bucket": null,
+    "expected_keywords": []
+  },
+  {
+    "query": "What is autism spectrum disorder?",
+    "intent": "open_domain",
+    "bucket": null,
+    "expected_keywords": [
+      "neurodevelopmental"
+    ]
+  },
+  {
+    "query": "What is the Cretaceous period?",
+    "intent": "open_domain",
+    "bucket": null,
+    "expected_keywords": [
+      "dinosaur"
+    ]
+  },
+  {
+    "query": "What is Aripiprazole used for?",
+    "intent": "open_domain",
+    "bucket": null,
+    "expected_keywords": [
+      "antipsychotic"
+    ]
+  },
+  {
+    "query": "What is ABA therapy?",
+    "intent": "open_domain",
+    "bucket": null,
+    "expected_keywords": [
+      "behavioral",
+      "autism"
+    ]
+  },
+  {
+    "query": "What is paleontology?",
+    "intent": "open_domain",
+    "bucket": null,
+    "expected_keywords": [
+      "fossils"
+    ]
+  },
+  {
+    "query": "What is sensory overload?",
+    "intent": "open_domain",
+    "bucket": null,
+    "expected_keywords": [
+      "sensory"
+    ]
+  },
+  {
+    "query": "What is a tortoise lifespan?",
+    "intent": "open_domain",
+    "bucket": null,
+    "expected_keywords": [
+      "years"
+    ]
+  }
+]

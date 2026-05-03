@@ -1,0 +1,127 @@
+[
+  {
+    "bucket": "family",
+    "text": "Jamie's mother is Dr. Sarah Park, a university professor of biology.",
+    "id": "p3_fam_001"
+  },
+  {
+    "bucket": "family",
+    "text": "Jamie's father is Tom Park. Tom is a software engineer who works from home.",
+    "id": "p3_fam_002"
+  },
+  {
+    "bucket": "family",
+    "text": "Jamie has a pet tortoise named Pi. Pi is 7 years old and lives in Jamie's room.",
+    "id": "p3_fam_003"
+  },
+  {
+    "bucket": "family",
+    "text": "Jamie's sister Amy is 24 and lives in New York. They video call every Saturday.",
+    "id": "p3_fam_004"
+  },
+  {
+    "bucket": "family",
+    "text": "Jamie prefers family interactions that are scheduled and predictable.",
+    "id": "p3_fam_005"
+  },
+  {
+    "bucket": "medical",
+    "text": "Jamie takes Aripiprazole 5mg daily for mood regulation, prescribed by Dr. Lee.",
+    "id": "p3_med_001"
+  },
+  {
+    "bucket": "medical",
+    "text": "Jamie attends ABA therapy on Monday and Wednesday mornings at 9am.",
+    "id": "p3_med_002"
+  },
+  {
+    "bucket": "medical",
+    "text": "Jamie has sensory sensitivities: cannot tolerate loud noises or scratchy textures.",
+    "id": "p3_med_003"
+  },
+  {
+    "bucket": "medical",
+    "text": "Jamie's occupational therapist is Ms. Chen. Monthly appointments on first Friday.",
+    "id": "p3_med_004"
+  },
+  {
+    "bucket": "medical",
+    "text": "Jamie uses noise-cancelling headphones in public to manage sensory overload.",
+    "id": "p3_med_005"
+  },
+  {
+    "bucket": "daily_routine",
+    "text": "Jamie wakes at exactly 7:15am. Breakfast must be at 7:45am, same foods each day.",
+    "id": "p3_daily_001"
+  },
+  {
+    "bucket": "daily_routine",
+    "text": "Jamie spends 2-4pm working on a personal database of all known dinosaur species.",
+    "id": "p3_daily_002"
+  },
+  {
+    "bucket": "daily_routine",
+    "text": "Jamie watches exactly one documentary per evening, always science or nature.",
+    "id": "p3_daily_003"
+  },
+  {
+    "bucket": "daily_routine",
+    "text": "Jamie attends a community college programming class on Tuesday and Thursday.",
+    "id": "p3_daily_004"
+  },
+  {
+    "bucket": "daily_routine",
+    "text": "Jamie needs 20 minutes of alone time after any social interaction to decompress.",
+    "id": "p3_daily_005"
+  },
+  {
+    "bucket": "preferences",
+    "text": "Jamie's special interest is paleontology, specifically Cretaceous period dinosaurs.",
+    "id": "p3_pref_001"
+  },
+  {
+    "bucket": "preferences",
+    "text": "Jamie loves Python programming. Built a personal dinosaur taxonomy database.",
+    "id": "p3_pref_002"
+  },
+  {
+    "bucket": "preferences",
+    "text": "Jamie prefers factual, precise language. Metaphors and sarcasm cause confusion.",
+    "id": "p3_pref_003"
+  },
+  {
+    "bucket": "preferences",
+    "text": "Jamie's favorite food is plain buttered pasta, eaten at the same time daily.",
+    "id": "p3_pref_004"
+  },
+  {
+    "bucket": "preferences",
+    "text": "Jamie dislikes surprises and unexpected schedule changes. Needs 48-hour notice.",
+    "id": "p3_pref_005"
+  },
+  {
+    "bucket": "social",
+    "text": "Jamie has one close friend Sam, met at programming club. They code together weekly.",
+    "id": "p3_soc_001"
+  },
+  {
+    "bucket": "social",
+    "text": "Jamie is in an online paleontology forum. Username: cretaceousfan.",
+    "id": "p3_soc_002"
+  },
+  {
+    "bucket": "social",
+    "text": "Jamie prefers written communication. Email and text are most comfortable.",
+    "id": "p3_soc_003"
+  },
+  {
+    "bucket": "social",
+    "text": "Jamie dislikes small talk. Prefers conversations about facts and specific topics.",
+    "id": "p3_soc_004"
+  },
+  {
+    "bucket": "social",
+    "text": "Jamie is learning to initiate greetings independently as a goal for this year.",
+    "id": "p3_soc_005"
+  }
+]
