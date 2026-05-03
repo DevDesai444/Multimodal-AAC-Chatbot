@@ -31,7 +31,25 @@ from pipeline.types import EvidenceItem
 
 def format_evidence(evidence: list[EvidenceItem], *, no_evidence: bool) -> str:
     if no_evidence or not evidence:
-        return "## Retrieved evidence:\nNone — answer from general knowledge only and acknowledge the absence of personal context."
+        return (
+            "## Retrieved evidence:\n"
+            "None. The personal memory store has NO entries relevant to this question.\n"
+            "\n"
+            "STRICT RULES for this turn:\n"
+            "- Do NOT invent personal specifics: dates, appointment schedules, "
+            "medication names, dosages, doctor names, family member names, pet names, "
+            "place names, employer, hobbies, or any biographical detail not present in "
+            "the system prompt.\n"
+            "- If the partner asked a personal question (about your schedule, health, "
+            "family, preferences, plans), say plainly that you don't have that on hand "
+            "or haven't mentioned it. Phrasings like \"I don't have that on me right now\", "
+            "\"I'd have to check\", \"I don't think I've shared that\" are all fine.\n"
+            "- If the partner asked a general factual question (what is X, define Y), "
+            "answer briefly from world knowledge in first person, without claiming any "
+            "personal connection to it.\n"
+            "- Use ONLY the name in the system prompt. Do not introduce yourself with a "
+            "different name."
+        )
     lines = ["## Retrieved evidence:"]
     for i, e in enumerate(evidence[:3], start=1):
         lines.append(f"{i}. {e['text']}")
