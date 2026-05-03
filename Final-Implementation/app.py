@@ -33,7 +33,6 @@ import streamlit as st
 
 from pipeline import respond
 from pipeline import config as pl_config
-from pipeline.config import PERSONA_IDS
 from pipeline.chunkers import SUPPORTED_EXTS
 from pipeline.ingest import (
     IngestPhase,
@@ -60,6 +59,23 @@ st.set_page_config(page_title="Multimodal AAC Demo", layout="wide")
 # legal mutation path for st.session_state["cue_mode"] in this file.
 if "_pending_cue_mode" in st.session_state:
     st.session_state["cue_mode"] = st.session_state.pop("_pending_cue_mode")
+
+# ---------- _pending_camera_index FOLD (must run BEFORE the camera selectbox renders) ----------
+if "_pending_camera_index" in st.session_state:
+    st.session_state["camera_index"] = int(st.session_state.pop("_pending_camera_index"))
+    _set_history_camera_index(st.session_state["camera_index"])
+
+# ---------- _pending_folder_slug FOLD (must run BEFORE any widget that consumes folder_slug renders) ----------
+if "_pending_folder_slug" in st.session_state:
+    st.session_state["folder_slug"] = st.session_state.pop("_pending_folder_slug")
+    # The pending bind also pre-populates the abs_path / display_name from history.
+    _hist_for_pending = _load_folder_history()
+    for _f in _hist_for_pending.get("folders", []):
+        if _f.get("slug") == st.session_state["folder_slug"]:
+            st.session_state["folder_abs_path"] = _f.get("abs_path")
+            st.session_state["folder_display_name"] = _f.get("display_name") or _f["slug"]
+            st.session_state["folder_file_count"] = _f.get("file_count", 0)
+            break
 
 # ---------- one-shot CSS injection ----------
 _CSS = """
@@ -281,7 +297,10 @@ def _camera_friendly_name(cap, index: int) -> str:
 
 # ---------- session state defaults (UI-SPEC State Contracts) ----------
 _DEFAULTS = {
-    "persona_id": PERSONA_IDS[0],          # 'aac_user_01' = Alex
+    "folder_slug": None,                  # set after first successful bind (D-05 last_opened restore)
+    "folder_abs_path": None,
+    "folder_display_name": None,
+    "folder_file_count": 0,
     "history": [],
     "cue_mode": "Live MediaPipe",
     "live_loop_run": True,
@@ -292,16 +311,32 @@ _DEFAULTS = {
 for _k, _v in _DEFAULTS.items():
     st.session_state.setdefault(_k, _v)
 
-_PERSONA_LABELS = {
-    "aac_user_01": "Alex (ALS)",
-    "aac_user_02": "Maria (CP)",
-    "aac_user_03": "Jamie (ASD)",
-}
+# D-22: camera_index lives at the ROOT of folder_history.json (per-machine).
+# Seed st.session_state["camera_index"] from history on first load so the
+# selectbox / number_input has the correct default.
+st.session_state.setdefault("camera_index", _get_history_camera_index())
 
-
-def _persona_label(pid: str) -> str:
-    """Return the UI-facing label for a persona_id (UI-SPEC Copywriting)."""
-    return _PERSONA_LABELS.get(pid, pid)
+# D-05 / D-06 / D-22 auto-restore last-opened folder on launch + seed the
+# pipeline.data_loader registry so EVERY recent folder resolves without
+# re-binding (BLOCKER 2 closure — Plan 02-07 expects register_folder for
+# any folder living outside data/).
+from pipeline.data_loader import register_folder as _register_folder_at_boot
+_hist_at_boot = _load_folder_history()
+for _f in _hist_at_boot.get("folders", []):
+    _abs = _f.get("abs_path")
+    _slug = _f.get("slug")
+    if _abs and _slug and Path(_abs).is_dir():
+        _register_folder_at_boot(_slug, _abs)
+if st.session_state.get("folder_slug") is None:
+    if _hist_at_boot.get("last_opened_slug"):
+        for _f in _hist_at_boot.get("folders", []):
+            if _f.get("slug") == _hist_at_boot["last_opened_slug"]:
+                if Path(_f.get("abs_path", "")).is_dir():
+                    st.session_state["folder_slug"] = _f["slug"]
+                    st.session_state["folder_abs_path"] = _f["abs_path"]
+                    st.session_state["folder_display_name"] = _f.get("display_name") or _f["slug"]
+                    st.session_state["folder_file_count"] = _f.get("file_count", 0)
+                break
 
 
 # ---------- shared session reset helper ----------
@@ -329,25 +364,21 @@ def _reset_session(state) -> None:
 
 # ---------- CueStream cache ----------
 @st.cache_resource(show_spinner=False)
-def _cue_stream(persona_id: str, mode: str) -> Optional[CueStream]:
-    """Build (or fetch from cache) a CueStream for the given (persona, mode).
+def _cue_stream(folder_slug: str, mode: str, camera_index: int) -> Optional[CueStream]:
+    """Build (or fetch from cache) a CueStream for (folder_slug, mode, camera_index).
 
-    Cache is keyed by the function arguments; persona / mode change
-    invalidates the entry. The previous instance's stop() runs in
-    the eviction path (Streamlit's cache_resource will call
-    __del__ / .close on eviction). We expose .stop() so the
-    explicit teardown can also be triggered if needed.
+    The cache key now includes camera_index (D-19): switching the camera
+    selectbox invalidates the cache and starts a fresh stream on the new
+    device. The previous instance's stop() runs in the eviction path with
+    a 2-second thread-join timeout (D-20).
 
-    On LIVE-mode RuntimeError (cv2/mediapipe missing OR camera
-    cannot open):
+    On LIVE-mode RuntimeError (cv2/mediapipe missing OR camera cannot
+    open):
         1. Set st.session_state["_live_unavailable"] = reason.
         2. Set st.session_state["_pending_cue_mode"] = "Simulated cue log".
         3. Trigger st.rerun() so the next pass folds the pending key
            into cue_mode BEFORE any widget renders.
-        4. Return None (this pass) - the caller renders the warning
-           banner; on the next pass cue_mode will already be
-           "Simulated cue log" and a fresh SIMULATED CueStream will
-           be built.
+        4. Return None (this pass).
 
     NOTE: This is the ONLY function in this file that may write
     st.session_state["_pending_cue_mode"]. Any other write path is a
@@ -355,14 +386,16 @@ def _cue_stream(persona_id: str, mode: str) -> Optional[CueStream]:
     """
     try:
         cs_mode = "LIVE" if mode == "Live MediaPipe" else "SIMULATED"
-        cs = CueStream(mode=cs_mode, persona_id=persona_id)
+        cs = CueStream(
+            mode=cs_mode,
+            persona_id=folder_slug,            # downstream consumes folder slug as persona_id
+            camera_index=camera_index,          # D-19 thread-through
+        )
         cs.start()
         return cs
     except RuntimeError as e:
         reason = str(e)
         _logger.warning("CueStream LIVE unavailable: %s", reason)
-        # Stash a non-widget key + flag, then rerun so the FOLD at the
-        # top of the script (before the radio) sets cue_mode safely.
         st.session_state["_live_unavailable"] = reason
         st.session_state["_pending_cue_mode"] = "Simulated cue log"
         st.rerun()
@@ -384,54 +417,179 @@ def _render_groq_banner() -> None:
         )
 
 
-# ---------- left column: persona, webcam, cue badge, mode, reset ----------
+# ---------- folder picker + ingest progress (D-02 / D-06 / D-07 / D-12) ----------
+def _render_folder_picker(container, *, expanded: bool) -> None:
+    """Render the folder picker inside `container`.
+
+    expanded=True forces the picker open (first-run + 'Switch folder' click);
+    expanded=False shows it inside an st.expander for re-binding without
+    blowing away the current layout.
+    """
+    history = _load_folder_history()
+    recent = history.get("folders", [])
+
+    box = container if expanded else container.expander("Switch folder", expanded=False)
+    with box:
+        if expanded:
+            st.markdown(
+                "<h3 style='margin-bottom:4px;'>Pick a folder named after the person you're assisting</h3>"
+                "<p style='color:#6B7280;margin-top:0;'>"
+                "We'll index every PDF, JSON, text, or markdown file in it.</p>",
+                unsafe_allow_html=True,
+            )
+        # Recent folders dropdown (only if any)
+        recent_labels = [f"{f.get('display_name', f['slug'])}  —  {f.get('abs_path', '')}"
+                         for f in recent]
+        chosen_recent = st.selectbox(
+            "Recent folders",
+            options=[""] + recent_labels,
+            index=0,
+            help="Re-open a folder you've used before.",
+            key="_recent_pick",
+        )
+        chosen_recent_path = ""
+        if chosen_recent:
+            idx = recent_labels.index(chosen_recent)
+            chosen_recent_path = recent[idx].get("abs_path", "")
+        # Path text input
+        path_input = st.text_input(
+            "Folder path",
+            value=chosen_recent_path,
+            placeholder="/Users/you/Documents/MyAAC",
+            key="_picker_path_input",
+        )
+        if st.button("Open folder", type="primary", key="_picker_open_btn"):
+            _on_folder_open_clicked(path_input)
+
+
+def _on_folder_open_clicked(path_input: str) -> None:
+    """Validate (D-07), ingest (D-12), record in history (D-04 + D-05), rerun."""
+    if not path_input or not path_input.strip():
+        st.error("Please enter a folder path or pick from Recent folders.")
+        return
+    abs_path = str(Path(path_input.strip()).expanduser().resolve())
+    if not Path(abs_path).is_dir():
+        st.error(f"Path is not a folder: {abs_path}")
+        return
+    has_files, file_count = _folder_has_supported_files(abs_path)
+    if not has_files:
+        st.warning(
+            "No supported documents found in this folder. "
+            "Add some (.pdf .txt .md .json .docx) and click Open folder again."
+        )
+        return
+    # Resolve a slug + display_name; check profile.json for D-03
+    base_slug = _slug_from_basename(Path(abs_path).name)
+    history = _load_folder_history()
+    taken = {f.get("slug") for f in history.get("folders", []) if f.get("abs_path") != abs_path}
+    candidate_slug = _suffix_slug_for_collision(base_slug, taken)
+    profile_path = Path(abs_path) / "profile.json"
+    profile: dict = {}
+    if profile_path.exists():
+        try:
+            profile = json.loads(profile_path.read_text(encoding="utf-8"))
+        except Exception:
+            profile = {}
+    display_name = _resolve_display_name(abs_path, profile)
+
+    # Run ingest with phased progress
+    progress_bar = st.progress(0.0, text="Starting ingest…")
+
+    def _on_progress(p: IngestProgress) -> None:
+        try:
+            progress_bar.progress(min(max(p.pct, 0.0), 1.0), text=p.detail)
+        except Exception:
+            pass
+
+    try:
+        result: IngestResult = ingest_folder(
+            abs_path=abs_path,
+            folder_slug=candidate_slug,
+            progress_cb=_on_progress,
+        )
+    except Exception as e:
+        st.error(f"Ingest failed: {type(e).__name__}: {e}")
+        return
+
+    progress_bar.empty()
+    final_slug, _hist = _record_folder_in_history(
+        abs_path=abs_path,
+        display_name=display_name,
+        file_count=result.file_count,
+    )
+    # BLOCKER 2 closure (Plan 02-07): seed the pipeline.data_loader registry so
+    # respond(final_slug, ...) -> load_profile(final_slug) resolves the correct
+    # abs_path, NOT data/<final_slug>/ (which doesn't exist for user folders).
+    from pipeline.data_loader import register_folder as _register_folder_on_bind
+    _register_folder_on_bind(final_slug, abs_path)
+    # FOLD: schedule the bind for the next rerun, then rerun.
+    st.session_state["_pending_folder_slug"] = final_slug
+    # Reset session-scoped state so the new folder doesn't inherit history/priors
+    _reset_session(st.session_state)
+    reset_priors(final_slug)
+    st.toast(f"Bound folder: {display_name} ({result.chunk_count} chunks)", icon="✓")
+    st.rerun()
+
+
+def _render_hero_header() -> None:
+    """D-03: hero header 'AAC user: {display_name}' shown when a folder is bound."""
+    name = st.session_state.get("folder_display_name") or st.session_state.get("folder_slug") or "—"
+    st.markdown(
+        f"<h2 style='margin:0 0 8px 0;'>AAC user: <strong>{name}</strong></h2>",
+        unsafe_allow_html=True,
+    )
+
+
+# ---------- left column: hero header, webcam, camera selectbox, cue badge, mode, reset ----------
 def _render_left(left) -> None:
-    """Render persona dropdown, webcam tile, cue badge, mode toggle, reset."""
+    """Render hero header + Switch-folder expander, webcam tile, camera selectbox,
+    cue badge, ↻ Restart stream, stall banner, mode toggle, reset session."""
     with left:
-        st.subheader("Persona")
-        # Detect persona switch - if the dropdown's selection differs from the
-        # cached value used to build the CueStream, we treat that as a switch
-        # and reset the conversational/prior state. Streamlit's cache_resource
-        # already invalidates the CueStream cache when persona_id changes.
-        prev_persona = st.session_state.get("_active_persona_id")
-        persona_id = st.selectbox("Persona",
-            PERSONA_IDS,
-            format_func=_persona_label,
-            key="persona_id",
-            placeholder="Select an AAC user...",
-            label_visibility="collapsed",
-        )
-        if prev_persona is not None and prev_persona != persona_id:
-            # Persona switched: reset priors + history + cached cue state.
-            reset_priors(persona_id)
+        # Hero header + Switch-folder expander
+        _render_hero_header()
+        _render_folder_picker(st, expanded=False)
+
+        st.write("")  # spacing
+
+        folder_slug: str = st.session_state["folder_slug"]
+        # Detect folder switch (comparable to old persona-switch reset path)
+        prev_slug = st.session_state.get("_active_folder_slug")
+        if prev_slug is not None and prev_slug != folder_slug:
+            reset_priors(folder_slug)
             _reset_session(st.session_state)
-        st.session_state["_active_persona_id"] = persona_id
+        st.session_state["_active_folder_slug"] = folder_slug
 
-        st.markdown(
-            "<div class='persona-caption'>Switching personas resets conversation history and bucket priors.</div>",
-            unsafe_allow_html=True,
-        )
-
-        st.write("")  # md spacing
-
-        # Webcam tile - fetch CueStream FIRST (may rerun via factory).
+        # Webcam tile — fetch CueStream FIRST (may rerun via factory).
         st.subheader("Webcam")
-        cs = _cue_stream(persona_id, st.session_state["cue_mode"])
-        # cs is None only if the factory just rerun'd (unreachable on
-        # this pass) OR if both LIVE and SIMULATED somehow failed.
-        # In the unreachable case we render an empty webcam tile and
-        # a missing-cue badge.
+        camera_index = int(st.session_state["camera_index"])
+        cs = _cue_stream(folder_slug, st.session_state["cue_mode"], camera_index)
 
         frame_slot = st.empty()
         cue_slot = st.empty()
         _render_webcam_tile(cs, frame_slot, cue_slot)
 
-        # MediaPipe-unavailable banner (yellow / warning) - render
-        # BELOW the webcam tile so the user sees the placeholder
-        # graphic AND the explanation together.
+        # D-21: stall banner (auto-render whenever the producer goes silent)
+        if cs is not None and st.session_state["cue_mode"] == "Live MediaPipe":
+            if not cs.is_healthy():
+                st.warning("Live stream stalled — click ↻ Restart stream.")
+
+        # D-20: ↻ Restart stream button
+        col_restart, _spacer = st.columns([1, 3])
+        with col_restart:
+            if st.button("↻ Restart stream", type="secondary", key="restart_stream_btn"):
+                # Signal the existing stream to stop (2 s thread-join timeout per D-20).
+                try:
+                    if cs is not None:
+                        cs.stop(timeout_s=2.0)
+                except Exception:
+                    pass
+                _cue_stream.clear()  # cache_resource invalidate
+                st.toast("Restarting cue stream…", icon="↻")
+                st.rerun()
+
+        # MediaPipe-unavailable banner (yellow / warning)
         reason = st.session_state.get("_live_unavailable")
         if reason:
-            # Truncate the long RuntimeError to a friendly suffix.
             short = reason.split(":", 1)[-1].strip() if ":" in reason else reason
             st.warning(
                 f"Live MediaPipe is unavailable on this machine ({short}). "
@@ -440,8 +598,45 @@ def _render_left(left) -> None:
 
         st.write("")
 
-        # Mode toggle (UI-03). When Live is unavailable, disable the
-        # ENTIRE radio (whole-widget disable - UI-SPEC line 205 fix).
+        # D-19: camera selectbox (LIVE mode only); numeric fallback if 0 cameras detected
+        if st.session_state["cue_mode"] == "Live MediaPipe":
+            cams = _enumerate_cameras()
+            if cams:
+                # Build options as (index, "Camera 0 — FaceTime") tuples
+                labels = [f"{c['name']} (index {c['index']})" for c in cams]
+                indexes = [c["index"] for c in cams]
+                # Find the currently selected index in the detected list (else first)
+                try:
+                    default_pos = indexes.index(camera_index)
+                except ValueError:
+                    default_pos = 0
+                pick = st.selectbox(
+                    "Camera",
+                    options=list(range(len(cams))),
+                    index=default_pos,
+                    format_func=lambda i: labels[i],
+                    key="_camera_select_widget",
+                )
+                chosen_idx = indexes[pick]
+                if chosen_idx != camera_index:
+                    st.session_state["_pending_camera_index"] = chosen_idx
+                    _cue_stream.clear()  # invalidate so next pass builds fresh CueStream
+                    st.rerun()
+            else:
+                # Numeric fallback per D-19
+                manual = st.number_input(
+                    "Camera index (no cameras auto-detected)",
+                    min_value=0, max_value=8, value=camera_index, step=1,
+                    key="_camera_manual_widget",
+                )
+                if manual != camera_index:
+                    st.session_state["_pending_camera_index"] = int(manual)
+                    _cue_stream.clear()
+                    st.rerun()
+
+        st.write("")
+
+        # Mode toggle (UI-03) — preserve verbatim from Plan 02-04 (whole-widget disable on _live_unavailable)
         mode_options = ["Live MediaPipe", "Simulated cue log"]
         live_disabled = "_live_unavailable" in st.session_state
         st.radio("Cue source",
@@ -455,17 +650,12 @@ def _render_left(left) -> None:
                 "working camera to re-enable."
             ) if live_disabled else None,
         )
-        # NOTE: do NOT mutate st.session_state["cue_mode"] here. The
-        # _pending_cue_mode FOLD at the top of the script is the
-        # only place that key may be programmatically written.
 
         st.write("")
 
-        # Reset session button (UI-07). The handler invokes the
-        # shared _reset_session helper so Plan 02-05 can extend it
-        # with a single-line addition (clear _last_query).
+        # Reset session button (UI-07) — UNCHANGED from Plan 02-04 + 02-05 amendment
         if st.button("Reset session", type="secondary", key="reset_btn"):
-            reset_priors(st.session_state["persona_id"])
+            reset_priors(folder_slug)
             _reset_session(st.session_state)
             st.toast("Session reset.", icon="✓")
             st.rerun()
@@ -582,10 +772,11 @@ def _on_submit(query: str) -> None:
        banner (UI-SPEC line 206) — previous candidates remain visible
        because we do NOT clear last_response on the error path.
     """
-    persona_id = st.session_state["persona_id"]
+    folder_slug = st.session_state["folder_slug"]
+    camera_index = int(st.session_state["camera_index"])
 
     # 1. Read latest cue (CUE-06 — 2-s freshness override)
-    cs = _cue_stream(persona_id, st.session_state["cue_mode"])
+    cs = _cue_stream(folder_slug, st.session_state["cue_mode"], camera_index)
     if cs is None:
         cue_label, age_s = "neutral", 0.0
     else:
@@ -605,7 +796,7 @@ def _on_submit(query: str) -> None:
     # 3. Spinner-wrapped respond() call
     try:
         with st.spinner("Generating candidates…"):
-            result = respond(persona_id, query, cue_label, history_for_pipeline)
+            result = respond(folder_slug, query, cue_label, history_for_pipeline)
         st.session_state["last_response"] = result
         st.session_state["_last_query"] = query  # remembered for accept handler
     except Exception as exc:
@@ -650,9 +841,9 @@ def _on_accept(n: int, response_text: str, top_bucket: Optional[str]) -> None:
        session history; truncate to last pl_config.CONV_WINDOW turns.
     3. Toast + rerun so the bar chart re-renders with the new prior.
     """
-    persona_id = st.session_state["persona_id"]
+    folder_slug = st.session_state["folder_slug"]
     if top_bucket:
-        accept_feedback(persona_id, top_bucket)
+        accept_feedback(folder_slug, top_bucket)
     # History append (truncate to last CONV_WINDOW)
     partner_q = st.session_state.get("_last_query", "")
     st.session_state["history"].append(
@@ -839,11 +1030,15 @@ def _render_inspector(last: dict) -> None:
             "Bucket priors</div>",
             unsafe_allow_html=True,
         )
-        _render_bucket_prior_chart(st.session_state["persona_id"])
+        _render_bucket_prior_chart(st.session_state["folder_slug"])
 
 
 def _render_bucket_prior_chart(persona_id: str) -> None:
     """Bar chart with locked x-axis order (UI-SPEC §Bar chart styling).
+
+    Post-pivot Plan 02-09: the parameter is named `persona_id` for
+    backward compatibility with snapshot_priors() (which accepts any
+    folder slug). Callers pass `st.session_state["folder_slug"]`.
 
     The order MUST iterate pl_config.BUCKETS exactly:
         family → medical → daily_routine → preferences → social
@@ -885,7 +1080,6 @@ def _render_right(right) -> None:
     """
     with right:
         st.title("Multimodal AAC Demo")
-        _render_groq_banner()
 
         # Partner input + Submit (UI-04) — st.form so Enter triggers submit
         with st.form("partner_form", clear_on_submit=False):
@@ -920,7 +1114,19 @@ def _render_right(right) -> None:
 
 # ---------- main layout ----------
 def main() -> None:
-    """Two-column layout (40 / 60). Left = controls, right = output."""
+    """First-run picker-only screen (D-06) when no folder is bound; else the
+    two-column layout (40 / 60: left = controls, right = output)."""
+    _render_groq_banner()
+    if not st.session_state.get("folder_slug"):
+        # D-06 first-run picker-only screen — render only the picker block,
+        # centred with the headline. Submit form / webcam tile / inspector
+        # are hidden until binding succeeds.
+        center = st.container()
+        with center:
+            st.title("Multimodal AAC Demo")
+            _render_folder_picker(st, expanded=True)
+        return
+    # Bound folder — render the full demo layout
     left, right = st.columns([2, 3], gap="medium")
     _render_left(left)
     _render_right(right)
