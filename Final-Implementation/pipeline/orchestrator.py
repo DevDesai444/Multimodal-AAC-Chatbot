@@ -165,4 +165,11 @@ def respond(
             "prompt": gen["prompt_tokens"],
             "completion": gen["completion_tokens"],
         },
+        # Phase 3 BON-01 — latency-optimised fallback. Mirrored straight from
+        # the GenerationResult; True iff any of the 3 candidate calls timed
+        # out on the primary model and was re-issued against
+        # llama-3.2-3b-instant. Inspector chip in app.py reads these via
+        # last.get("fallback") / last.get("fallback_model").
+        fallback=gen["fallback_used"],
+        fallback_model=gen["fallback_model"],
     )

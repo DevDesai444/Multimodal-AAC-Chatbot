@@ -31,6 +31,9 @@ from pipeline.retrieval import search
 EXPECTED_KEYS = {
     "candidates", "intent_class", "intent_confidence", "intent_fallback_used",
     "evidence", "cue_constraint", "no_evidence", "latency_ms", "tokens",
+    # Phase 3 BON-01 — latency-optimised fallback. Always present in
+    # respond() output (default False / None on happy path).
+    "fallback", "fallback_model",
 }
 EXPECTED_LATENCY_KEYS = {"router", "retrieve", "rerank", "generate", "total"}
 EXPECTED_TOKEN_KEYS = {"prompt", "completion"}

@@ -299,14 +299,37 @@ def test_orchestrator_default_fallback_is_false(monkeypatch):
 # ----------------------------------------------------------------------
 
 
-def test_inspector_renders_fallback_chip_html():
-    """app._fallback_chip_html renders the yellow pill with model name; None → ''."""
+def test_inspector_renders_fallback_chip_html(tmp_path):
+    """app._fallback_chip_html renders the yellow pill with model name; None → ''.
+
+    Run in a subprocess so importing `app` (which transitively pulls cv2 via
+    perception/Streamlit lazy-camera-probe) does NOT pollute the parent
+    pytest process and break the lazy-import discipline checks in
+    test_camera_enum.py / test_cuestream_*.py.
+    """
     pytest.importorskip("streamlit")
-    import app  # noqa: F401 — pulls streamlit at import time
+    import subprocess
+    import sys as _sys
+    from pathlib import Path
 
-    html = app._fallback_chip_html("llama-3.2-3b-instant")
-    assert "fallback: llama-3.2-3b-instant" in html
-    assert "#F59E0B" in html
-
-    assert app._fallback_chip_html(None) == ""
-    assert app._fallback_chip_html("") == ""
+    project_root = Path(__file__).resolve().parent.parent
+    script = (
+        "import app\n"
+        "html = app._fallback_chip_html('llama-3.2-3b-instant')\n"
+        "assert 'fallback: llama-3.2-3b-instant' in html, html\n"
+        "assert '#F59E0B' in html, html\n"
+        "assert app._fallback_chip_html(None) == ''\n"
+        "assert app._fallback_chip_html('') == ''\n"
+        "print('OK')\n"
+    )
+    result = subprocess.run(
+        [_sys.executable, "-c", script],
+        cwd=str(project_root),
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, (
+        f"subprocess failed: stdout={result.stdout!r} stderr={result.stderr!r}"
+    )
+    assert "OK" in result.stdout
