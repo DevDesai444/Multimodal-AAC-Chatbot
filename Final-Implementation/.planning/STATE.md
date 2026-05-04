@@ -2,14 +2,23 @@
 gsd_state_version: 1.0
 milestone: v1.5
 milestone_name: milestone
-status: in_progress
-last_updated: "2026-05-04T18:30:00.000Z"
+status: auto-complete
+last_updated: "2026-05-04T19:00:00.000Z"
 progress:
   total_phases: 5
-  completed_phases: 4
+  completed_phases: 5
   total_plans: 20
   completed_plans: 20
-  percent: 83
+  percent: 100
+human_checkpoints_open:
+  - phase: 5
+    plan: 05-01
+    task: 4
+    description: "HUMAN records demo video using outputs/video_beat_sheet.md and outputs/video_preflight_checklist.md; saves as outputs/demo_video.mp4. Original deadline 2026-05-03 23:59 ET has passed; coordinate with course separately."
+  - phase: 5
+    plan: 05-05
+    task: 4
+    description: "HUMAN runs May 5 dry-run + May 6 submission per 05-05-SUMMARY.md walkthrough. Compile paper.pdf via scripts/compile_paper.sh, run python -m eval, re-render slides, freeze requirements, build submission zip, upload via course portal."
 ---
 
 # Project State
