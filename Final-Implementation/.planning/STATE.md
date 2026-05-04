@@ -3,7 +3,7 @@ gsd_state_version: 1.0
 milestone: v1.5
 milestone_name: milestone
 status: in_progress
-last_updated: "2026-05-04T13:33:15.000Z"
+last_updated: "2026-05-04T17:00:00.000Z"
 progress:
   total_phases: 5
   completed_phases: 4
@@ -35,7 +35,7 @@ progress:
 | P2    | Multimodal + Streamlit Demo    | **8/10 plans shipped on `main` (post-pivot)** 2026-05-02 | Waves 1-3 executed in this session: 02-02 (data fixtures per-folder), 02-03 (cue_resolver DEFAULT_CUE_CALIBRATION + per-cue merge), 02-04 (bucket_classifier Groq one-shot), 02-05 (4 chunkers + pypdf/python-docx pins), 02-06 (pipeline/ingest.py orchestration + .aac_index.json cache), 02-07 (data_loader/retrieval/orchestrator rebind + folder registry — closes BLOCKER 1 + BLOCKER 2 from plan-checker), 02-08 (CueStream is_healthy + camera_index kwarg + perception/camera_enum.py for macOS FaceTime preference), 02-09 (app.py rewrite 736→1135 lines: folder picker + hero header + camera selectbox + ↻ Restart stream + ingest progress + first-run picker-only screen + 3 FOLD shadow keys + register_folder seeded on bind AND boot). Final pytest sweep: **185 passed, 3 skipped**. Headless boot smoke green (health=ok in 10s; 0 StreamlitAPIException; 0 traceback). Lazy-import discipline preserved. 13 hex-pin grep regression from Plan 02-05 still green. Zero third-party Streamlit components. **DEFERRED**: Plan 02-01 (Wave 0 protobuf/cv2/mediapipe pin — `import cv2` already works locally; user owns pre-demo verification) and Plan 02-10 (Wave 4 May 5 manual dry-run gate — extends original deferred Plan 02-05 Task 3 walkthrough with picker/camera/ingest items). |
 | P3    | Bonus Features                 | **complete 2026-05-03** | All 4 BONUS plans (BON-01..04) shipped on `main`. 22 BON-04 + 18 BON-03 + 11 BON-02 + 10 BON-01 = 61 BONUS tests, all green; 250-test offline sweep clean. Demo-version anchor c70d7c0 unchanged. requirements.txt unchanged across all 4 plans (no whisper / ffmpeg / sounddevice / pyaudio additions per CONTEXT.md BON-04 D-decision). Lazy-import discipline preserved. 22 hex-pin grep regression all green (13 baseline + 1 BON-01 + 2 BON-02 + 3 BON-03 + 3 BON-04 amber palette). Headless boot smoke green (port 8515; /_stcore/health = ok in 12s). Per-plan SUMMARYs at .planning/phases/03-bonus-features/03-0{1,2,3,4}-SUMMARY.md.|
 | P4    | Evaluation + Ablations         | **complete 2026-05-04** | All 4 plans (04-01..04-04) shipped on `main` across 3 waves. EVAL-01..05 closed. eval/ now ships: faithfulness.py (NLI scorer), run_eval.py (60-q harness, JSONL crash-resume, phase3_results.json), cue_alignment_subset.json (20-cue rule-based alignment), entity_overlap.py + ablations.py (5-row ablations.json), plots.py (4 PNG helpers w/ lazy matplotlib + Agg backend), __main__.py (single-command `python -m eval` orchestrator). 9 + 17 + 11 + 11 = 48 new offline tests; full sweep 300 passed / 0 failed / 2 deselected (DEF-3-01 + DEF-4-01 pre-existing network flakes). Demo-version anchor c70d7c0 byte-stable in pipeline/, perception/, app.py (additive eval/-only). requirements.txt unchanged (matplotlib already installed locally; pinning deferred to Phase 5 freeze). Lazy-import discipline preserved end-to-end (`import eval` / `import eval.plots` / `import eval.__main__` all leave matplotlib + pipeline.orchestrator + sentence_transformers OUT of sys.modules). 04-04 commits: 383a933 (plots.py) + b752d89 (__main__.py) + c7efebe (tests). Per-plan SUMMARYs at .planning/phases/04-evaluation-suite-nli-faithfulness-ablations/04-0{1,2,3,4}-SUMMARY.md.|
-| P5    | Paper + Video + Submission     | not started |                                                                                     |
+| P5    | Paper + Video + Submission     | **05-01 auto Tasks 1-3 shipped 2026-05-04 — HUMAN-record-video checkpoint pending** | Plan 05-01 (DOC-03) Wave 1 deadline-protective bundle: scripts/preflight_demo.py (567 lines, 10-check demo readiness gate; 9/10 PASS on build laptop with cv2/mediapipe importable + streamlit /_stcore/health=ok in <12s + 300 pytest passed + demo-version anchor c70d7c0 reachable from HEAD; the single FAIL is `env_var` = expected GROQ_API_KEY-not-shell-sourced false-positive, dotenv_file PASS confirms .env intact). outputs/video_beat_sheet.md (93-line 8-segment 4-min recording script, beats verbatim from CONTEXT.md). outputs/video_preflight_checklist.md (79-line 10-item tickbox list, includes Continuity Camera + GROQ_API_KEY + c70d7c0 anchor). README.md replaced wholesale (208 lines, 10 sections, folder-driven quickstart, ZERO persona-dropdown copy). .gitignore Phase 5 block (paper/ build artifacts + demo_video.mp4 + slides.pptx + ProjectPhase3_*.zip + requirements.lock.txt). Demo-version anchor c70d7c0 byte-stable in pipeline/, perception/, app.py (zero lines added). Lazy-import discipline preserved (preflight script itself loads cv2/mediapipe/streamlit/chromadb only inside check functions in subprocess). Commits ff8a24c (preflight) + b4d84f1 (beat sheet + checklist) + 2cc0ba0 (README + .gitignore). **TASK 4 = HUMAN-only recording session**: deferred per plan's checkpoint:human-verify gate; the human owns recording outputs/demo_video.mp4 + uploading via course portal. SUMMARY at .planning/phases/05-paper-demo-video-slides-submission/05-01-SUMMARY.md.|
 
 ## Carried Forward (validated baseline)
 
@@ -203,8 +203,35 @@ From `Milestone2/AAC_Milestone2_Baseline.ipynb` and `milestone2_devchira_v1.pdf`
 
 ## Next Action
 
-**Phase 2 Waves 1-3 shipped end-to-end on `main` 2026-05-02 (post-pivot).**
-8 of 10 plans executed in this session. The folder-driven AAC product is
+**Phase 5 Plan 05-01 auto Tasks 1-3 shipped 2026-05-04. The HUMAN owns
+the next step: record `outputs/demo_video.mp4` and submit via the
+course portal.** The deadline-protective bundle is in place:
+
+1. `python scripts/preflight_demo.py` — 10-check demo readiness gate.
+   Expect 9-10 PASS on the demo laptop (the `env_var` FAIL on the build
+   laptop is the by-design false-positive when GROQ_API_KEY is in `.env`
+   but not shell-sourced; `dotenv_file` PASS confirms `.env` intact).
+2. `outputs/video_preflight_checklist.md` — 10-item tickbox list. The
+   Continuity Camera item (4) is the most-likely-to-bite — toggle OFF
+   in System Settings → AirDrop & Handoff → Continuity Camera before
+   booting the app.
+3. `outputs/video_beat_sheet.md` — 8-segment 4-minute recording script.
+   Open on a second monitor before pressing Record.
+4. Boot the app (`streamlit run app.py`), bind `data/aac_user_01/`,
+   stage QuickTime / OBS, press Record, follow the beat sheet.
+5. Save as `outputs/demo_video.mp4` (1080p, H.264 MP4; expect 30-100 MB).
+6. Submit via the course portal.
+
+After Task 4 completes (`recorded` resume signal), Plan 05-01 closes
+DOC-03 and Wave 2 (paper / slides / submission zip — Plans 05-02..05-05)
+can begin in parallel with the recording session.
+
+---
+
+**Carried-forward context from Phase 2 (post-pivot 2026-05-02):**
+
+Phase 2 Waves 1-3 shipped end-to-end on `main` 2026-05-02 (post-pivot).
+8 of 10 plans executed in that session. The folder-driven AAC product is
 functional end-to-end: `streamlit run app.py` boots in <10s, shows a
 first-run picker screen, binds an arbitrary user folder, runs the ingest
 pipeline (chunkers → bucket_classifier → ChromaDB) with phased progress,
@@ -312,8 +339,7 @@ pattern (`register_folder` / `_resolve_folder`).
   the day.
 
 ---
-*Last updated: 2026-05-02 after `/gsd-discuss-phase 2` rewrote the
-post-pivot context. 23 implementation decisions captured (D-01..D-23)
-in `.planning/phases/02-multimodal-streamlit-demo/02-CONTEXT.md`;
-audit trail in `02-DISCUSSION-LOG.md`. Next: `/clear` then
-`/gsd-plan-phase 2`.*
+*Last updated: 2026-05-04 after Phase 5 Plan 05-01 auto Tasks 1-3
+shipped (commits ff8a24c + b4d84f1 + 2cc0ba0). Next: HUMAN records
+`outputs/demo_video.mp4` per the beat sheet, then Wave 2 (Plans
+05-02..05-05) can begin.*
