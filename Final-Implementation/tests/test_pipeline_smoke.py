@@ -34,6 +34,9 @@ EXPECTED_KEYS = {
     # Phase 3 BON-01 — latency-optimised fallback. Always present in
     # respond() output (default False / None on happy path).
     "fallback", "fallback_model",
+    # Phase 3 BON-04 — structured-conflict UI flag. Always present;
+    # default False on the no-spoken-intent / agreement path.
+    "conflict_detected",
 }
 EXPECTED_LATENCY_KEYS = {"router", "retrieve", "rerank", "generate", "total"}
 EXPECTED_TOKEN_KEYS = {"prompt", "completion"}

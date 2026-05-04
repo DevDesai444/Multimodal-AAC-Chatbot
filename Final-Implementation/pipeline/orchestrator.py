@@ -21,6 +21,7 @@ from typing import Optional
 
 from pipeline import config
 from pipeline.bucket_priors import BucketPriors
+from pipeline.conflict_resolver import detect_conflict, prepend_clarification_candidate
 from pipeline.cue_resolver import resolve_cue
 from pipeline.data_loader import load_profile
 from pipeline.generation import generate_three_candidates
@@ -71,6 +72,7 @@ def respond(
     cue_event: str,
     conversation_history: Optional[list[dict]] = None,
     session_preferred: Optional[list[tuple]] = None,
+    user_spoken_intent: Optional[str] = None,
 ) -> RespondResult:
     """Single end-to-end Phase 1 entry point.
 
@@ -94,9 +96,20 @@ def respond(
             transparent on the first turn of any session). Bounded to
             BON_FEEDBACK_MAX_PAIRS=10 by the caller (app.py); the reranker
             is happy with any list length.
+        user_spoken_intent: Phase 3 BON-04 — 'yes' | 'no' | None, from the
+            'I said yes' / 'I said no' button pair next to the cue badge in
+            app.py. When the spoken intent contradicts the active cue
+            (yes + negative cue OR no + positive cue per
+            pipeline.conflict_resolver), the result's `conflict_detected`
+            flag flips True AND a 'Did you mean…?' clarification candidate
+            is prepended to `candidates` (3 -> 4 entries). When None or
+            agreement, the candidate row stays at the Phase 2 baseline
+            shape. NO microphone / whisper involvement — this is the
+            structured-conflict UI fail-safe (per CONTEXT.md BON-04
+            decision: ship structured UI ONLY).
 
     Returns:
-        RespondResult dict with all 9 keys (see pipeline/types.py).
+        RespondResult dict (see pipeline/types.py).
     """
     # Post-pivot Plan 02-07: PERSONA_IDS allowlist guard REMOVED.
     # Validation is delegated to pipeline.data_loader.load_profile, which
@@ -183,9 +196,22 @@ def respond(
 
     total_ms = int((time.perf_counter() - t_total) * 1000)
 
+    # BON-04: Structured-conflict detection (whisper-FREE fail-safe path).
+    # cue_event here is the raw label (possibly 'gaze_hit:<bucket>' from
+    # PLAN 03-03 — that path's spoken intent is N/A and detect_conflict
+    # short-circuits to False since 'gaze_hit:...' is in neither
+    # CUE_POSITIVE nor CUE_NEGATIVE). When the spoken intent contradicts
+    # the cue, prepend_clarification_candidate adds ONE 'Did you mean…?'
+    # candidate to gen["candidates"]; otherwise candidates pass through
+    # unchanged (Phase 2 baseline preserved on the no-conflict path).
+    conflict_detected = detect_conflict(user_spoken_intent, cue_event)
+    final_candidates = prepend_clarification_candidate(
+        gen["candidates"], conflict_detected, cue_event,
+    )
+
     # 6. Assemble RespondResult
     return RespondResult(
-        candidates=gen["candidates"],
+        candidates=final_candidates,
         intent_class=intent_class,
         intent_confidence=intent_confidence,
         intent_fallback_used=intent_fallback,
@@ -210,4 +236,10 @@ def respond(
         # last.get("fallback") / last.get("fallback_model").
         fallback=gen["fallback_used"],
         fallback_model=gen["fallback_model"],
+        # Phase 3 BON-04 — structured-conflict UI flag. Drives the yellow
+        # 'Did you mean…?' banner in app.py _render_candidates. The
+        # candidate row stays at the Phase 2 baseline (3 entries) when
+        # this is False; flips to 4 entries when True (clarification
+        # prepended above).
+        conflict_detected=conflict_detected,
     )
