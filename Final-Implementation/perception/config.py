@@ -34,7 +34,13 @@ THUMBS_UP_CONSECUTIVE_FRAMES = 2    # require 2-frame stability before emitting
 
 # --- Affect classifier (CUE-02) ---
 SMILE_UPLIFT_PCT = 0.04             # ≥ 4% mouth-corner uplift vs first-second baseline
-SMILE_BASELINE_WINDOW_S = 1.0       # first 1 s of frames forms the neutral baseline
+SMILE_BASELINE_WINDOW_S = 2.0       # first 2 s of frames forms the neutral baseline
+                                    # (bumped from 1.0 on 2026-05-04: a 1-s window was
+                                    # being polluted by reflexive micro-smiles when the
+                                    # video tile lights up, compressing the baseline
+                                    # mouth-eye distance and tripping FROWN on every
+                                    # subsequent neutral frame — see debug session
+                                    # gaze-silent-frown-overfire).
 
 HEAD_SHAKE_FLIPS = 2                # ≥ 2 yaw sign flips required
 HEAD_SHAKE_WINDOW_MS = 1500         # within a 1.5 s rolling window
@@ -43,6 +49,22 @@ HEAD_SHAKE_YAW_DEG = 8.0            # each flip must exceed 8° magnitude
 HEAD_NOD_FLIPS = 2                  # ≥ 2 pitch sign flips for negation nod
 HEAD_NOD_WINDOW_MS = 1500           # within a 1.5 s rolling window
 HEAD_NOD_PITCH_DEG = 6.0            # each flip must exceed 6° magnitude
+
+FROWN_DROP_PCT = 0.10               # ≥ 10% mouth-corner downturn vs first-second baseline
+                                    # (bumped from 0.04 on 2026-05-04: 4% trips on natural
+                                    # mouth-corner jitter at 320x240 webcam resolution;
+                                    # deliberate frowns produce 15-25% growth in mouth-eye
+                                    # distance so 10% still fires reliably while rejecting
+                                    # the resting-face false positive — see debug session
+                                    # gaze-silent-frown-overfire).
+
+# --- Cross-modality cooldown ---
+# Hand gestures are explicit AAC inputs; affect (smile/frown/etc.) is involuntary
+# and fires on every frame. Without this cooldown, a continuous smile drowns out
+# a thumbs_up because affect events keep arriving in the queue after the gesture.
+# When a hand cue (thumbs_up / thumbs_down) fires, suppress affect emission for
+# this many ms so the gesture remains visible in the badge.
+HAND_GESTURE_COOLDOWN_MS = 1500
 
 # --- Producer / consumer queue ---
 CUE_QUEUE_MAX = 64                  # back-pressure cap on producer→consumer queue
@@ -74,3 +96,11 @@ BON03_GAZE_REGIONS = {
     "preferences":   (0.60, 0.00, 0.80, 1.00),
     "social":        (0.80, 0.00, 1.00, 1.00),
 }
+
+# ---- Same-label collapse (debug session gaze-silent-frown-overfire, 2026-05-04) ----
+# When _enqueue receives an event whose label matches the most-recent enqueued
+# label within this window (ms), the queue push still happens (so downstream
+# consumers see the run) but `_latest_label` / `_latest_ts_ms` are NOT updated.
+# This prevents 10 Hz repaint of identical labels (e.g. continuous "frown")
+# from clobbering brief gaze hits on the same frame.
+SAME_LABEL_COLLAPSE_MS = 200

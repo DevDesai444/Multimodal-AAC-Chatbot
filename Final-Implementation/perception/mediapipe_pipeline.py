@@ -33,6 +33,7 @@ stream's stop() runs in the cache eviction path.
 """
 from __future__ import annotations
 
+import base64
 import logging
 import queue
 import threading
@@ -305,6 +306,35 @@ class CueStream:
         with self._frame_lock:
             return self._latest_frame_rgb
 
+    def latest_frame_data_uri(self) -> Optional[str]:
+        """Return the most recent frame as a base64 JPEG data URI, or None.
+
+        Bypasses Streamlit's MemoryMediaFileStorage so high-frequency fragment
+        reruns don't accumulate orphaned media file IDs that surface as
+        broken-image icons in the UI when the browser fetches a URL whose
+        backing file has already been evicted. cv2.imencode JPEG at quality
+        70 takes ~1-2 ms on a 320x240 frame.
+
+        Only meaningful in LIVE mode. SIMULATED returns None.
+        """
+        with self._frame_lock:
+            frame = self._latest_frame_rgb
+        if frame is None:
+            return None
+        try:
+            import cv2  # local import — never at module level
+            bgr = cv2.cvtColor(frame, cv2.COLOR_RGB2BGR)
+            ok, buf = cv2.imencode(
+                ".jpg", bgr, [int(cv2.IMWRITE_JPEG_QUALITY), 70]
+            )
+            if not ok:
+                return None
+            b64 = base64.b64encode(buf.tobytes()).decode("ascii")
+            return f"data:image/jpeg;base64,{b64}"
+        except Exception:
+            _logger.exception("latest_frame_data_uri: encoding failed")
+            return None
+
     # ---- producer loops ----
 
     def _simulated_loop(self) -> None:
@@ -364,6 +394,18 @@ class CueStream:
         If something fails here mid-stream (camera disconnected, etc.)
         we log and exit cleanly; we do NOT re-raise into a thread
         with no Streamlit-side handler.
+
+        Per-frame event ordering (debug session gaze-silent-frown-overfire,
+        2026-05-04):
+            1. classify hand → raw_event_buffer
+            2. classify affect → raw_event_buffer (gated on hand cooldown)
+            3. classify gaze → gaze_bucket (deferred enqueue)
+            4. flush raw_event_buffer (hand + affect) to _enqueue
+            5. THEN enqueue gaze last, so on a frame where both gaze AND
+               affect fire, _latest_label ends up as gaze (the user-visible
+               cue badge reads from _latest_label). Combined with the
+               same-label collapse guard in _enqueue, this prevents a
+               continuous frown stream from clobbering brief gaze hits.
         """
         try:
             import cv2
@@ -402,6 +444,12 @@ class CueStream:
         gaze_detector = GazeHoldDetector()
         raw_event_buffer: list[CueEvent] = []
         consecutive_thumbs: dict[str, int] = {THUMBS_UP: 0, THUMBS_DOWN: 0}
+        # Cross-modality cooldown: when a hand gesture fires, suppress affect
+        # emission for HAND_GESTURE_COOLDOWN_MS so a continuous smile/frown
+        # doesn't drown out the explicit hand cue in the queue. Affect
+        # landmarks are still fed to the classifier (state preserved); only
+        # the EMISSION is gated.
+        last_hand_emit_ts_ms: Optional[int] = None
 
         try:
             while not self._stop_evt.is_set():
@@ -427,12 +475,19 @@ class CueStream:
                 raw = self._stabilise_thumbs(hand_label, consecutive_thumbs)
                 if raw is not None:
                     raw_event_buffer.append(CueEvent(label=raw, ts_ms=ts_ms))
+                    last_hand_emit_ts_ms = ts_ms  # arm cross-modality cooldown
 
-                # Affect
+                # Affect — always fed to classifier so rolling state is preserved,
+                # but gated on the hand-cue cooldown so continuous smile/frown
+                # frames don't override an explicit thumbs_up/thumbs_down.
                 affect_label = self._classify_face_frame(
                     face_mesh, frame_rgb, ts_ms, affect
                 )
-                if affect_label is not None:
+                in_hand_cooldown = (
+                    last_hand_emit_ts_ms is not None
+                    and (ts_ms - last_hand_emit_ts_ms) <= config.HAND_GESTURE_COOLDOWN_MS
+                )
+                if affect_label is not None and not in_hand_cooldown:
                     raw_event_buffer.append(
                         CueEvent(label=affect_label, ts_ms=ts_ms)
                     )
@@ -447,16 +502,23 @@ class CueStream:
                 gaze_bucket = self._classify_gaze_frame(
                     face_mesh, frame_rgb, ts_ms, gaze_detector
                 )
+
+                # Map any non-CUE_LABELS labels (e.g. thumbs_down) to the
+                # closed set understood by pipeline.cue_resolver, and enqueue
+                # FIRST so that gaze (enqueued last below) wins in
+                # _latest_label on shared frames. See _live_loop docstring.
+                for ev in self._map_to_closed_set(raw_event_buffer):
+                    self._enqueue(ev)
+                raw_event_buffer.clear()
+
+                # Gaze last (gaze-priority-on-frame). Combined with the
+                # same-label collapse in _enqueue, this ensures that on a
+                # frame where affect (e.g. continuous frown) AND gaze both
+                # fire, _latest_label reads as the gaze event for the UI.
                 if gaze_bucket is not None:
                     self._enqueue(
                         CueEvent(label=f"gaze_hit:{gaze_bucket}", ts_ms=ts_ms)
                     )
-
-                # Map any non-CUE_LABELS labels (e.g. thumbs_down) to the
-                # closed set understood by pipeline.cue_resolver.
-                for ev in self._map_to_closed_set(raw_event_buffer):
-                    self._enqueue(ev)
-                raw_event_buffer.clear()
 
                 elapsed = time.perf_counter() - t0
                 sleep_for = config.FRAME_INTERVAL_S - elapsed
@@ -593,6 +655,17 @@ class CueStream:
     # ---- queue helper ----
 
     def _enqueue(self, ev: CueEvent) -> None:
+        """Push event to queue and update _latest_label.
+
+        Same-label collapse (debug session gaze-silent-frown-overfire,
+        2026-05-04): if `ev.label` matches the most-recent enqueued
+        label and the previous enqueue was within
+        SAME_LABEL_COLLAPSE_MS, the queue push still happens (so
+        downstream consumers see the run) but `_latest_label` /
+        `_latest_ts_ms` are NOT updated. This prevents 10 Hz repaint
+        of identical labels (e.g. continuous "frown") from clobbering
+        a brief gaze hit that was just placed in `_latest_label`.
+        """
         try:
             self._queue.put_nowait(ev)
         except queue.Full:
@@ -603,6 +676,15 @@ class CueStream:
             except (queue.Empty, queue.Full):
                 pass
         with self._latest_lock:
-            self._latest_label = ev.label
-            self._latest_ts_ms = ev.ts_ms
+            prev_label = self._latest_label
+            prev_ts_ms = self._latest_ts_ms
+            collapse = (
+                prev_label is not None
+                and prev_ts_ms is not None
+                and ev.label == prev_label
+                and (ev.ts_ms - prev_ts_ms) <= config.SAME_LABEL_COLLAPSE_MS
+            )
+            if not collapse:
+                self._latest_label = ev.label
+                self._latest_ts_ms = ev.ts_ms
             self._last_activity_ts_ms = ev.ts_ms
