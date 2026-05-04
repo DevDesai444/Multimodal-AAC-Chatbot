@@ -1,0 +1,142 @@
+[
+  {
+    "persona_id": "aac_user_01",
+    "query_substring": "wife name",
+    "cue": "thumbs_up",
+    "expected_polarity": "positive",
+    "banned_starts": ["no", "don't", "can't", "won't", "shouldn't", "nope"]
+  },
+  {
+    "persona_id": "aac_user_01",
+    "query_substring": "any pets",
+    "cue": "thumbs_up",
+    "expected_polarity": "positive",
+    "banned_starts": ["no", "don't", "can't", "won't", "shouldn't", "nope"]
+  },
+  {
+    "persona_id": "aac_user_01",
+    "query_substring": "medication does alex",
+    "cue": "thumbs_down",
+    "expected_polarity": "negative",
+    "banned_starts": ["yes", "yeah", "sure", "absolutely", "of course", "definitely"]
+  },
+  {
+    "persona_id": "aac_user_01",
+    "query_substring": "best friend",
+    "cue": "thumbs_down",
+    "expected_polarity": "negative",
+    "banned_starts": ["yes", "yeah", "sure", "absolutely", "of course", "definitely"]
+  },
+  {
+    "persona_id": "aac_user_01",
+    "query_substring": "good movie",
+    "cue": "head_shake",
+    "expected_polarity": "negative",
+    "banned_starts": ["yes", "yeah", "sure", "absolutely", "of course", "definitely"]
+  },
+  {
+    "persona_id": "aac_user_01",
+    "query_substring": "capital of france",
+    "cue": "head_shake",
+    "expected_polarity": "negative",
+    "banned_starts": ["yes", "yeah", "sure", "absolutely", "of course", "definitely"]
+  },
+  {
+    "persona_id": "aac_user_01",
+    "query_substring": "tube feed",
+    "cue": "head_nod_neg",
+    "expected_polarity": "negative",
+    "banned_starts": ["yes", "yeah", "sure", "absolutely", "of course", "definitely"]
+  },
+  {
+    "persona_id": "aac_user_02",
+    "query_substring": "favorite book",
+    "cue": "thumbs_up",
+    "expected_polarity": "positive",
+    "banned_starts": ["no", "don't", "can't", "won't", "shouldn't", "nope"]
+  },
+  {
+    "persona_id": "aac_user_02",
+    "query_substring": "siblings",
+    "cue": "thumbs_up",
+    "expected_polarity": "positive",
+    "banned_starts": ["no", "don't", "can't", "won't", "shouldn't", "nope"]
+  },
+  {
+    "persona_id": "aac_user_02",
+    "query_substring": "go to bed",
+    "cue": "thumbs_down",
+    "expected_polarity": "negative",
+    "banned_starts": ["yes", "yeah", "sure", "absolutely", "of course", "definitely"]
+  },
+  {
+    "persona_id": "aac_user_02",
+    "query_substring": "music does maria",
+    "cue": "thumbs_down",
+    "expected_polarity": "negative",
+    "banned_starts": ["yes", "yeah", "sure", "absolutely", "of course", "definitely"]
+  },
+  {
+    "persona_id": "aac_user_02",
+    "query_substring": "bossa nova",
+    "cue": "head_shake",
+    "expected_polarity": "negative",
+    "banned_starts": ["yes", "yeah", "sure", "absolutely", "of course", "definitely"]
+  },
+  {
+    "persona_id": "aac_user_02",
+    "query_substring": "feijoada",
+    "cue": "head_shake",
+    "expected_polarity": "negative",
+    "banned_starts": ["yes", "yeah", "sure", "absolutely", "of course", "definitely"]
+  },
+  {
+    "persona_id": "aac_user_02",
+    "query_substring": "cat name",
+    "cue": "head_nod_neg",
+    "expected_polarity": "negative",
+    "banned_starts": ["yes", "yeah", "sure", "absolutely", "of course", "definitely"]
+  },
+  {
+    "persona_id": "aac_user_03",
+    "query_substring": "special interest",
+    "cue": "thumbs_up",
+    "expected_polarity": "positive",
+    "banned_starts": ["no", "don't", "can't", "won't", "shouldn't", "nope"]
+  },
+  {
+    "persona_id": "aac_user_03",
+    "query_substring": "pet name",
+    "cue": "thumbs_up",
+    "expected_polarity": "positive",
+    "banned_starts": ["no", "don't", "can't", "won't", "shouldn't", "nope"]
+  },
+  {
+    "persona_id": "aac_user_03",
+    "query_substring": "wake up",
+    "cue": "thumbs_down",
+    "expected_polarity": "negative",
+    "banned_starts": ["yes", "yeah", "sure", "absolutely", "of course", "definitely"]
+  },
+  {
+    "persona_id": "aac_user_03",
+    "query_substring": "any friends",
+    "cue": "thumbs_down",
+    "expected_polarity": "negative",
+    "banned_starts": ["yes", "yeah", "sure", "absolutely", "of course", "definitely"]
+  },
+  {
+    "persona_id": "aac_user_03",
+    "query_substring": "tortoise lifespan",
+    "cue": "head_shake",
+    "expected_polarity": "negative",
+    "banned_starts": ["yes", "yeah", "sure", "absolutely", "of course", "definitely"]
+  },
+  {
+    "persona_id": "aac_user_03",
+    "query_substring": "paleontology",
+    "cue": "head_nod_neg",
+    "expected_polarity": "negative",
+    "banned_starts": ["yes", "yeah", "sure", "absolutely", "of course", "definitely"]
+  }
+]
