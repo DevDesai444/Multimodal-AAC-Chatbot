@@ -59,11 +59,11 @@ REQ-IDs use `<CAT>-<NN>` format. CAT codes:
 
 ### Faithfulness + safety (EVAL)
 
-- [ ] **EVAL-01**: An **NLI cross-encoder entailment model** (`cross-encoder/nli-deberta-v3-small` or equivalent) scores whether each response sentence is entailed, neutral, or contradicted by the union of retrieved evidence + persona profile.
-- [ ] **EVAL-02**: Faithfulness metric = fraction of response sentences with entailment label `entailment` ∨ `neutral`. Hallucination rate = fraction with `contradiction`.
-- [ ] **EVAL-03**: Eval suite reports per-persona and aggregate: intent accuracy, P@3, bucket hit rate, NLI faithfulness, hallucination rate, mean + P95 latency, multimodal alignment (cue → tone correctness on a 20-cue subset).
-- [ ] **EVAL-04**: Ablation table includes: (a) TF-IDF baseline vs dense retrieval, (b) no-rerank vs cross-encoder rerank, (c) MiniLM vs bge-small embeddings, (d) entity-overlap vs NLI faithfulness scorer.
-- [ ] **EVAL-05**: Plots produced and saved to `outputs/plots/`: improvement deltas vs baseline (bar chart), latency CDF, ablation comparison.
+- [x] **EVAL-01**: An **NLI cross-encoder entailment model** (`cross-encoder/nli-deberta-v3-small` or equivalent) scores whether each response sentence is entailed, neutral, or contradicted by the union of retrieved evidence + persona profile. *(Plan 04-01 — `eval/faithfulness.py::score_response()` ships the cross-encoder/nli-deberta-v3-small scorer with lazy load via `_get_nli_model()`, regex sentence split, vacuous-truth contracts on empty response/premise, and 9 offline tests covering the full entailment matrix.)*
+- [x] **EVAL-02**: Faithfulness metric = fraction of response sentences with entailment label `entailment` ∨ `neutral`. Hallucination rate = fraction with `contradiction`. *(Plan 04-01 + 04-02 — `score_response` returns `{faithfulness, hallucination_rate, n_sentences}`; `eval/run_eval.py::_aggregate` rolls them up into `aggregate.faithfulness_mean` + `aggregate.hallucination_rate_mean` over the 60-query sweep.)*
+- [x] **EVAL-03**: Eval suite reports per-persona and aggregate: intent accuracy, P@3, bucket hit rate, NLI faithfulness, hallucination rate, mean + P95 latency, multimodal alignment (cue → tone correctness on a 20-cue subset). *(Plan 04-02 — `eval/run_eval.py` writes `outputs/phase3_results.json` with `aggregate` + `per_persona` + 60-row `per_query` blocks; `eval/cue_alignment_subset.json` drives the rule-based 20-cue alignment metric. JSONL crash-resume at `outputs/eval_run_<ts>.jsonl`.)*
+- [x] **EVAL-04**: Ablation table includes: (a) TF-IDF baseline vs dense retrieval, (b) no-rerank vs cross-encoder rerank, (c) MiniLM vs bge-small embeddings, (d) entity-overlap vs NLI faithfulness scorer. *(Plan 04-03 — `eval/ablations.py` produces `outputs/ablations.json` with 5 rows: A1 intent-router TF-IDF vs LLM, A2-P3 + A2-FAITH no-rerank vs rerank, A3 MiniLM vs bge-small (separate ChromaDB slug — main collections byte-stable), A4 entity-overlap vs NLI on cached responses (zero new Groq calls). Save-restore try/finally guarantees no `pipeline.config` state leaks.)*
+- [x] **EVAL-05**: Plots produced and saved to `outputs/plots/`: improvement deltas vs baseline (bar chart), latency CDF, ablation comparison. *(Plan 04-04 — `eval/plots.py` ships 4 PNG helpers (`baseline_vs_phase3.png`, `latency_cdf.png` w/ P95 axvline + 6 s budget marker, `ablation_p3.png`, `intent_per_class.png`) behind a lazy matplotlib import + Agg headless backend; `eval/__main__.py` ships the single-command orchestrator chaining run_eval → ablations → plots. `M2_BASELINE` constant pinned to STATE.md "Carried Forward" baseline numbers; numeric guard test fails on drift. Outputs land at `outputs/*.png` per CONTEXT.md decisions (the original `outputs/plots/` subdir was decided away during 04-CONTEXT planning).)*
 
 ### Streamlit demo app (UI)
 
@@ -163,11 +163,11 @@ A requirement is "done" when:
 | BON-02    | P3    | open   |
 | BON-03    | P3    | open   |
 | BON-04    | P3    | open   |
-| EVAL-01   | P4    | open   |
-| EVAL-02   | P4    | open   |
-| EVAL-03   | P4    | open   |
-| EVAL-04   | P4    | open   |
-| EVAL-05   | P4    | open   |
+| EVAL-01   | P4    | done (04-01) |
+| EVAL-02   | P4    | done (04-01 + 04-02) |
+| EVAL-03   | P4    | done (04-02) |
+| EVAL-04   | P4    | done (04-03) |
+| EVAL-05   | P4    | done (04-04) |
 | DOC-01    | P5    | open   |
 | DOC-02    | P5    | open   |
 | DOC-03    | P5    | open   |

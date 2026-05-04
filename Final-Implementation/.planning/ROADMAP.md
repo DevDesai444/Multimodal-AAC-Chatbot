@@ -453,14 +453,14 @@ the paper cites; the eval script is rerunnable from a clean clone.
 
 **Wave structure:** W1 (2 parallel — independent files) → W2 (1 ablations) → W3 (1 plots+orchestrator)
 
-- [ ] 04-01-PLAN.md — **Wave 1:** EVAL-01 NLI faithfulness scorer.
+- [x] 04-01-PLAN.md — **Wave 1:** EVAL-01 NLI faithfulness scorer.
   eval/__init__.py + eval/faithfulness.py (cross-encoder/nli-deberta-v3-small,
   lazy-loaded; vacuous-truth on empty response/premise; sentence-split via
   regex). 8+ unit tests including subprocess-based lazy-import regression.
   Files: eval/__init__.py, eval/faithfulness.py,
   tests/test_eval_faithfulness.py. Closes EVAL-01.
 
-- [ ] 04-02-PLAN.md — **Wave 1:** EVAL-02 + EVAL-03 latency aggregates.
+- [x] 04-02-PLAN.md — **Wave 1:** EVAL-02 + EVAL-03 latency aggregates.
   eval/run_eval.py — sequential 60-query harness over data/aac_user_0{1,2,3}/
   with simulated cues, JSONL crash-resume at outputs/eval_run_<ts>.jsonl,
   final aggregates at outputs/phase3_results.json (per CONTEXT.md shape:
@@ -471,7 +471,7 @@ the paper cites; the eval script is rerunnable from a clean clone.
   eval/run_eval.py, eval/cue_alignment_subset.json, tests/test_eval_run.py.
   Closes EVAL-02 + EVAL-03 latency aggregates.
 
-- [ ] 04-03-PLAN.md — **Wave 2:** EVAL-04 ablation matrix. eval/ablations.py
+- [x] 04-03-PLAN.md — **Wave 2:** EVAL-04 ablation matrix. eval/ablations.py
   produces outputs/ablations.json with 5 rows: A1 (TF-IDF M2 vs LLM Phase 3
   intent router → intent_accuracy), A2 (no-rerank vs cross-encoder rerank →
   P@3 + faithfulness pair), A3 (MiniLM vs bge-small-en-v1.5 → P@3, separate
@@ -482,7 +482,7 @@ the paper cites; the eval script is rerunnable from a clean clone.
   eval/run_eval.py helpers + eval/faithfulness.py). Files: eval/entity_overlap.py,
   eval/ablations.py, tests/test_eval_ablations.py. Closes EVAL-04.
 
-- [ ] 04-04-PLAN.md — **Wave 3:** EVAL-05 plots + Phase 4 orchestrator.
+- [x] 04-04-PLAN.md — **Wave 3:** EVAL-05 plots + Phase 4 orchestrator. **SHIPPED 2026-05-04** at commits 383a933 (plots.py), b752d89 (__main__.py), c7efebe (tests). 11 new tests (300 total passing, 0 failing). SUMMARY: `.planning/phases/04-evaluation-suite-nli-faithfulness-ablations/04-04-SUMMARY.md`. Phase 4 closed in entirety (EVAL-01..05 all green).
   eval/plots.py produces 4 PNGs (baseline_vs_phase3, latency_cdf with P95
   axvline, ablation_p3, intent_per_class) — matplotlib lazy-imported with
   Agg headless backend, DPI 150, seaborn-v0_8-whitegrid style. M2_BASELINE
