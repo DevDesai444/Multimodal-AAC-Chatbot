@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import Optional
 
 import streamlit as st
+from streamlit_webrtc import webrtc_streamer, WebRtcMode
 
 from pipeline import respond
 from pipeline import config as pl_config
@@ -770,56 +771,18 @@ def _render_browser_video_tile() -> None:
             "Falling back to Simulated cue log mode."
         )
 
-    # Browser-native <video> + getUserMedia. Mirrored via transform: scaleX(-1).
-    # Fallback <div> is shown if the user denies camera permission or the
-    # page was loaded via a non-secure URL (anything other than localhost
-    # or HTTPS).
-    _W = p_config.WEBCAM_FRAME_W
-    _H = p_config.WEBCAM_FRAME_H
-    video_html = f"""
-    <div style="margin-bottom:8px;">
-      <video id="aac-browser-video"
-             autoplay playsinline muted
-             width="{_W}" height="{_H}"
-             style="display:block;border-radius:8px;background:#111;
-                    transform:scaleX(-1);object-fit:cover;"></video>
-      <div id="aac-browser-video-err"
-           style="display:none;width:{_W}px;height:{_H}px;
-                  align-items:center;justify-content:center;
-                  background:#1F2937;color:#F9FAFB;border-radius:8px;
-                  font-size:13px;text-align:center;padding:8px;
-                  box-sizing:border-box;">
-        Camera unavailable. Make sure you opened the app via
-        http://localhost:8501 (not the network URL), and that the
-        browser has camera permission.
-      </div>
-      <div style="font-size:13px;color:#6B7280;margin-top:4px;">
-        Webcam (browser display)
-      </div>
-    </div>
-    <script>
-    (function() {{
-      const v = document.getElementById('aac-browser-video');
-      const err = document.getElementById('aac-browser-video-err');
-      if (!v || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {{
-        if (v) v.style.display = 'none';
-        if (err) err.style.display = 'flex';
-        return;
-      }}
-      // Avoid restarting an already-running stream on Streamlit reruns.
-      if (v.srcObject) return;
-      navigator.mediaDevices.getUserMedia({{ video: true, audio: false }})
-        .then(function(stream) {{
-          v.srcObject = stream;
-        }})
-        .catch(function(e) {{
-          v.style.display = 'none';
-          err.style.display = 'flex';
-        }});
-    }})();
-    </script>
-    """
-    st.markdown(video_html, unsafe_allow_html=True)
+    # Browser-native live preview via streamlit-webrtc. Mode SENDONLY runs
+    # an iframe-hosted WebRTC stream from the browser; we attach NO frame
+    # callback, so Python never processes these display frames. Camera
+    # classification continues independently in perception/mediapipe_pipeline
+    # via cv2.VideoCapture (that path is untouched). On macOS the browser
+    # tap and the cv2 tap of the same physical camera coexist.
+    webrtc_streamer(
+        key="aac-display",
+        mode=WebRtcMode.SENDONLY,
+        media_stream_constraints={"video": True, "audio": False},
+        async_processing=True,
+    )
 
     _render_webcam_tile(cs, cue_slot)
 
