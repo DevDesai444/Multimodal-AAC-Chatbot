@@ -710,32 +710,15 @@ def _render_hero_header() -> None:
     )
 
 
-@st.fragment
+@st.fragment(run_every=_PREVIEW_REFRESH_S)
 def _render_live_preview_fragment() -> None:
-    """Continuously refresh only the live preview and cue badge.
+    """Refresh only the live preview and cue badge at _PREVIEW_REFRESH_S cadence.
 
-    Bug fix (webcam-blank-cues-stuck, 2026-05-04): the previous version
-    used `@st.fragment(run_every=_PREVIEW_REFRESH_S)` which did NOT
-    reliably re-render on Streamlit 1.53.1. The page painted once, saw
-    `_latest_frame_rgb=None` (producer thread had not captured a frame
-    yet), and stayed on the "Starting webcam..." placeholder forever.
-    Same one-shot read explained the stuck cue badge.
-
-    The fix is the canonical Streamlit live-video pattern: a fragment
-    WITHOUT `run_every`, containing an internal `while True:` loop that
-    polls the CueStream every _PREVIEW_REFRESH_S seconds and rewrites
-    `st.empty()` placeholders in-place. The loop is isolated to this
-    fragment, so widgets outside (Restart stream, camera selectbox, mode
-    toggle, partner-input form, "I said yes"/"I said no" buttons) stay
-    fully responsive. `time.sleep` releases the GIL so the WebSocket
-    worker can flush placeholder updates to the browser.
-
-    Hard rules preserved:
-      - No third-party components (no streamlit-autorefresh).
-      - Camera-index UI selector and Restart-stream button untouched.
-      - Buttons "I said yes" / "I said no" rendered OUTSIDE this
-        fragment (in _render_left) so their st.rerun() does not
-        interfere with the loop.
+    Uses Streamlit's native @st.fragment(run_every=...) auto-rerun. The
+    fragment paints once per tick and returns; Streamlit re-invokes it on
+    its own scheduler without blocking the parent script. Buttons "I said
+    yes" / "I said no" are rendered OUTSIDE this fragment (in
+    _render_left) so their own st.rerun() does not interfere.
     """
     folder_slug: str = st.session_state["folder_slug"]
     camera_index = int(st.session_state["camera_index"])
@@ -774,32 +757,7 @@ def _render_live_preview_fragment() -> None:
             "Falling back to Simulated cue log mode."
         )
 
-    # Single-iteration paint + fragment-scoped rerun. Bug fix
-    # (live-stalled-ui-stripped, 2026-05-04): the previous version
-    # used `while True: ...; time.sleep(...)` here on the false
-    # assumption that @st.fragment runs on a separate thread. It does
-    # not — a bare @st.fragment executes inline in the parent script's
-    # top-to-bottom pass, so the infinite loop wedged the script thread
-    # and prevented every downstream widget (camera selectbox,
-    # restart-stream, cue-source radio, reset-session) AND the entire
-    # right column (_render_right) from painting; queued ChromaDB
-    # ingest scripts also stalled behind the wedged thread.
-    #
-    # Fix: paint exactly once, sleep one frame interval, then call
-    # st.rerun(scope='fragment') so Streamlit re-enters JUST this
-    # fragment on the next event-loop tick. The surrounding script
-    # (left-column tail widgets + right column) paints normally
-    # because control returns from this function on every tick.
-    # Try/except fallback handles older Streamlit builds that don't
-    # accept the scope kwarg.
     _render_webcam_tile(cs, frame_slot, cue_slot)
-    time.sleep(_PREVIEW_REFRESH_S)
-    try:
-        st.rerun(scope="fragment")
-    except TypeError:
-        # Streamlit < ~1.30 doesn't support the scope kwarg;
-        # fall back to a full script rerun.
-        st.rerun()
 
 
 # ---------- left column: hero header, webcam, camera selectbox, cue badge, mode, reset ----------
