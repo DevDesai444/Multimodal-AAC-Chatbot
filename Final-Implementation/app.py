@@ -439,6 +439,7 @@ def _reset_session(state) -> None:
     state["last_cue_label"] = None
     state["last_cue_age_s"] = None
     state.pop("_last_query", None)  # added by Plan 02-05 (issue #6)
+    state.pop("session_preferred", None)  # Phase 3 BON-02 — clear per-session feedback
 
 
 # ---------- CueStream cache ----------
@@ -894,7 +895,13 @@ def _on_submit(query: str) -> None:
     # 3. Spinner-wrapped respond() call
     try:
         with st.spinner("Generating candidates…"):
-            result = respond(folder_slug, query, cue_label, history_for_pipeline)
+            result = respond(
+                folder_slug,
+                query,
+                cue_label,
+                history_for_pipeline,
+                session_preferred=st.session_state.get("session_preferred"),
+            )
         st.session_state["last_response"] = result
         st.session_state["_last_query"] = query  # remembered for accept handler
     except Exception as exc:
@@ -946,6 +953,29 @@ def _on_accept(n: int, response_text: str, top_bucket: Optional[str]) -> None:
     folder_slug = st.session_state["folder_slug"]
     if top_bucket:
         accept_feedback(folder_slug, top_bucket)
+
+    # Phase 3 BON-02 — embed (last_query, accepted_response) and append to
+    # st.session_state['session_preferred'] (FIFO, max BON_FEEDBACK_MAX_PAIRS).
+    # Best-effort: any embedder failure is logged and swallowed so the
+    # accept flow itself never breaks. The list is bounded BEFORE write so
+    # session_state never holds > N entries even mid-rerun.
+    partner_q_for_embed = st.session_state.get("_last_query") or ""
+    if partner_q_for_embed and response_text:
+        try:
+            from pipeline.reranker import _embed_text  # lazy
+            q_emb = _embed_text(partner_q_for_embed)
+            r_emb = _embed_text(response_text)
+            sp = st.session_state.get("session_preferred") or []
+            sp.append((q_emb, r_emb))
+            if len(sp) > pl_config.BON_FEEDBACK_MAX_PAIRS:
+                sp = sp[-pl_config.BON_FEEDBACK_MAX_PAIRS:]
+            st.session_state["session_preferred"] = sp
+        except Exception as exc:
+            _logger.warning(
+                "BON-02 embed-on-accept failed: %s: %s", type(exc).__name__, exc
+            )
+            # Best-effort — never break the accept flow.
+
     # History append (truncate to last CONV_WINDOW)
     partner_q = st.session_state.get("_last_query", "")
     st.session_state["history"].append(
