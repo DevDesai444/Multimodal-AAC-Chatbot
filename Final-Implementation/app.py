@@ -71,6 +71,16 @@ if "_pending_cue_mode" in st.session_state:
 if "_pending_partner_q" in st.session_state:
     st.session_state["partner_q"] = st.session_state.pop("_pending_partner_q")
 
+# Phase 3 BON-04 FOLD — fold the pending user-spoken-intent into the real key
+# BEFORE any widget renders. The 'I said yes' / 'I said no' buttons (rendered
+# next to the cue badge in _render_webcam_tile) write _pending_user_spoken_intent
+# and trigger a rerun; on the next pass we land the value in
+# st.session_state['user_spoken_intent'] (None | 'yes' | 'no'). _on_submit
+# auto-clears the key after the respond() call, so the spoken intent does
+# not leak across turns.
+if "_pending_user_spoken_intent" in st.session_state:
+    st.session_state["user_spoken_intent"] = st.session_state.pop("_pending_user_spoken_intent")
+
 # Note: _pending_camera_index + _pending_folder_slug FOLDs live BELOW the
 # folder-history helper block (those FOLDs call _set_history_camera_index
 # and _load_folder_history; the helpers must be defined before the FOLDs
@@ -448,6 +458,11 @@ def _reset_session(state) -> None:
     state["last_cue_age_s"] = None
     state.pop("_last_query", None)  # added by Plan 02-05 (issue #6)
     state.pop("session_preferred", None)  # Phase 3 BON-02 — clear per-session feedback
+    # Phase 3 BON-04 — clear armed spoken intent + any pending FOLD value so a
+    # mid-session reset does NOT carry an "I said yes" / "I said no" mark over
+    # to the next turn.
+    state.pop("user_spoken_intent", None)
+    state.pop("_pending_user_spoken_intent", None)
 
 
 # ---------- CueStream cache ----------
@@ -859,6 +874,34 @@ def _render_webcam_tile(cs: Optional[CueStream], frame_slot, cue_slot) -> None:
     st.session_state["last_cue_age_s"] = age_s
     cue_slot.markdown(badge_html, unsafe_allow_html=True)
 
+    # ---------- BON-04 'I said yes' / 'I said no' button pair ----------
+    # Whisper-FREE structured-conflict UI fail-safe (per CONTEXT.md BON-04
+    # D-decision: ship structured UI ONLY, no microphone / openai-whisper).
+    # The user marks their spoken intent via the button pair; on the next
+    # submit, pipeline.conflict_resolver.detect_conflict checks the spoken
+    # intent against the active cue and (on disagreement) flags
+    # conflict_detected=True, prepending a 'Did you mean…?' candidate.
+    # FOLD pattern: writes _pending_user_spoken_intent + reruns; the FOLD
+    # at the top of this file lands the value in user_spoken_intent before
+    # any widget renders on the next pass. _on_submit clears the key after
+    # respond() so it never leaks across turns.
+    _spoken_cols = st.columns(2, gap="small")
+    with _spoken_cols[0]:
+        if st.button("I said yes", key="spoken_yes_btn"):
+            st.session_state["_pending_user_spoken_intent"] = "yes"
+            st.toast("Marked: I said yes", icon="🗣")
+            st.rerun()
+    with _spoken_cols[1]:
+        if st.button("I said no", key="spoken_no_btn"):
+            st.session_state["_pending_user_spoken_intent"] = "no"
+            st.toast("Marked: I said no", icon="🗣")
+            st.rerun()
+    # Visual indicator: show the currently armed spoken intent (auto-cleared
+    # after each submit so this caption disappears on the next rerun).
+    _armed = st.session_state.get("user_spoken_intent")
+    if _armed in ("yes", "no"):
+        st.caption(f"🗣 Armed for next submit: '{_armed}' (auto-clears after submit)")
+
 
 def _cue_badge_html(
     cs: Optional[CueStream],
@@ -941,9 +984,15 @@ def _on_submit(query: str) -> None:
                 cue_label,
                 history_for_pipeline,
                 session_preferred=st.session_state.get("session_preferred"),
+                user_spoken_intent=st.session_state.get("user_spoken_intent"),  # BON-04
             )
         st.session_state["last_response"] = result
         st.session_state["_last_query"] = query  # remembered for accept handler
+        # BON-04 — auto-clear the spoken intent after consumption so it does
+        # NOT leak across turns. The next turn must re-arm via the button
+        # pair if the user wants to flag spoken intent again. Idempotent on
+        # the no-armed path (None → None).
+        st.session_state["user_spoken_intent"] = None
     except Exception as exc:
         st.error(
             f"Could not generate a response: {type(exc).__name__}: {exc}. "
@@ -953,19 +1002,49 @@ def _on_submit(query: str) -> None:
 
 
 def _render_candidates(last: dict) -> None:
-    """Render the 3-candidate row (UI-05).
+    """Render the 3-candidate row (UI-05) + optional BON-04 conflict banner.
 
     Three columns of equal width (gap='medium' = 16 px = lg token).
     Each card uses st.container(border=True) and contains the candidate
     text + a primary 'Accept' button with a stable per-position key.
+
+    BON-04: when last['conflict_detected'] is True, the candidate row is
+    preceded by a yellow-bordered 'Did you mean…?' banner that quotes the
+    most-cue-aligned existing candidate (which orchestrator.respond
+    prepended at index 0). The remaining 3 candidates render in the same
+    3-column grid as the no-conflict path. When False, the candidate row
+    is byte-identical to the Phase 2 baseline (zero regression).
     """
     st.subheader("Candidates")
-    c1, c2, c3 = st.columns(3, gap="medium")
     candidates = last.get("candidates", []) or []
     evidence = last.get("evidence", []) or []
     top_bucket = evidence[0]["bucket"] if evidence else None
+    conflict = bool(last.get("conflict_detected"))
 
-    for n, (col, text) in enumerate(zip([c1, c2, c3], candidates), start=1):
+    # BON-04 conflict banner (yellow, amber-bordered, above the 3-column grid).
+    # Hex palette: #FEF3C7 (amber-100 background) / #F59E0B (amber-500 border)
+    # / #78350F (amber-900 text). Pinned for the hex-pin-grep regression.
+    if conflict and candidates:
+        with st.container(border=True):
+            st.markdown(
+                "<div style='background:#FEF3C7;color:#78350F;padding:12px;"
+                "border-left:4px solid #F59E0B;border-radius:4px;font-size:14px;'>"
+                "<div style='font-weight:600;margin-bottom:4px;'>"
+                "⚠ Possible conflict between cue and spoken intent</div>"
+                f"<div>{candidates[0]}</div>"
+                "</div>",
+                unsafe_allow_html=True,
+            )
+            if st.button(
+                "Accept clarification", type="secondary", key="accept_clarification"
+            ):
+                _on_accept(0, candidates[0], top_bucket)
+        remaining = candidates[1:]
+    else:
+        remaining = candidates
+
+    c1, c2, c3 = st.columns(3, gap="medium")
+    for n, (col, text) in enumerate(zip([c1, c2, c3], remaining), start=1):
         with col:
             with st.container(border=True):
                 st.markdown(
