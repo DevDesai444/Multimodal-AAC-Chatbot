@@ -774,13 +774,32 @@ def _render_live_preview_fragment() -> None:
             "Falling back to Simulated cue log mode."
         )
 
-    # Continuous repaint loop. Each iteration re-reads the latest frame
-    # + cue and rewrites the two placeholders. The loop exits naturally
-    # when Streamlit tears the fragment down on a script rerun (camera
-    # change, Restart stream, mode toggle, etc.).
-    while True:
-        _render_webcam_tile(cs, frame_slot, cue_slot)
-        time.sleep(_PREVIEW_REFRESH_S)
+    # Single-iteration paint + fragment-scoped rerun. Bug fix
+    # (live-stalled-ui-stripped, 2026-05-04): the previous version
+    # used `while True: ...; time.sleep(...)` here on the false
+    # assumption that @st.fragment runs on a separate thread. It does
+    # not — a bare @st.fragment executes inline in the parent script's
+    # top-to-bottom pass, so the infinite loop wedged the script thread
+    # and prevented every downstream widget (camera selectbox,
+    # restart-stream, cue-source radio, reset-session) AND the entire
+    # right column (_render_right) from painting; queued ChromaDB
+    # ingest scripts also stalled behind the wedged thread.
+    #
+    # Fix: paint exactly once, sleep one frame interval, then call
+    # st.rerun(scope='fragment') so Streamlit re-enters JUST this
+    # fragment on the next event-loop tick. The surrounding script
+    # (left-column tail widgets + right column) paints normally
+    # because control returns from this function on every tick.
+    # Try/except fallback handles older Streamlit builds that don't
+    # accept the scope kwarg.
+    _render_webcam_tile(cs, frame_slot, cue_slot)
+    time.sleep(_PREVIEW_REFRESH_S)
+    try:
+        st.rerun(scope="fragment")
+    except TypeError:
+        # Streamlit < ~1.30 doesn't support the scope kwarg;
+        # fall back to a full script rerun.
+        st.rerun()
 
 
 # ---------- left column: hero header, webcam, camera selectbox, cue badge, mode, reset ----------
