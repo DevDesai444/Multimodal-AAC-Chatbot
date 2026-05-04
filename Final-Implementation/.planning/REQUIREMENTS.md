@@ -85,8 +85,8 @@ REQ-IDs use `<CAT>-<NN>` format. CAT codes:
 
 ### Paper, slides, video (DOC)
 
-- [ ] **DOC-01**: ACL-format LaTeX paper, ≤ 5 pages, with sections: Problem, Data, Architecture, Experiments + Ablations, Error Analysis, Conclusion + Limitations. Reuses Milestone 2 prose where unchanged.
-- [ ] **DOC-02**: Paper includes figures: system diagram (updated for Phase 3), baseline-vs-Phase 3 metric bar chart, ablation table, latency CDF, sample transcript table.
+- [x] **DOC-01**: ACL-format LaTeX paper, ≤ 5 pages, with sections: Problem, Data, Architecture, Experiments + Ablations, Error Analysis, Conclusion + Limitations. Reuses Milestone 2 prose where unchanged.
+- [x] **DOC-02**: Paper includes figures: system diagram (updated for Phase 3), baseline-vs-Phase 3 metric bar chart, ablation table, latency CDF, sample transcript table.
 - [ ] **DOC-03**: Demo video (≈ 3–5 min) recorded and submitted by 2026-05-03. Shows: persona switch, live cue detection (thumbs-up + headshake), partner query → 3 candidates → selection → re-rank update, evidence inspector, latency-fallback trigger.
 - [ ] **DOC-04**: Slide deck (.pptx, ~10 slides) for in-class May 6 demo: problem, architecture, key results, live demo segment, lessons learned.
 - [ ] **DOC-05**: Submission zip: `ProjectPhase3_<UBid>.zip` containing `app.py`, `pipeline/`, `perception/`, `eval/`, `data/`, `requirements.txt`, `README.md`, paper PDF, slides .pptx.
@@ -168,8 +168,8 @@ A requirement is "done" when:
 | EVAL-03   | P4    | done (04-02) |
 | EVAL-04   | P4    | done (04-03) |
 | EVAL-05   | P4    | done (04-04) |
-| DOC-01    | P5    | open   |
-| DOC-02    | P5    | open   |
+| DOC-01    | P5    | done (05-03) |
+| DOC-02    | P5    | done (05-03) |
 | DOC-03    | P5    | open   |
 | DOC-04    | P5    | open   |
 | DOC-05    | P5    | open   |
