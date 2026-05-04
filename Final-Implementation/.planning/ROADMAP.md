@@ -443,6 +443,64 @@ the paper, including the four ablation rows.
 The four plots open and look publication-ready; the JSON has every number
 the paper cites; the eval script is rerunnable from a clean clone.
 
+### Plans (4 plans, 3 waves; written 2026-05-03 by /gsd-plan-phase 4)
+
+> Plan rationale. Per .planning/phases/04-evaluation-suite-nli-faithfulness-ablations/04-CONTEXT.md
+> (locked decisions: NLI lives in eval/ NOT pipeline/ to preserve demo-version anchor c70d7c0;
+> sequential respond() calls; JSONL crash-resume; A3 ingests bge into separate chroma_db slug;
+> A4 reuses cached responses with no new Groq calls; matplotlib lazy-imported).
+> All code lands ADDITIVELY in eval/; pipeline/ + perception/ + app.py untouched.
+
+**Wave structure:** W1 (2 parallel — independent files) → W2 (1 ablations) → W3 (1 plots+orchestrator)
+
+- [ ] 04-01-PLAN.md — **Wave 1:** EVAL-01 NLI faithfulness scorer.
+  eval/__init__.py + eval/faithfulness.py (cross-encoder/nli-deberta-v3-small,
+  lazy-loaded; vacuous-truth on empty response/premise; sentence-split via
+  regex). 8+ unit tests including subprocess-based lazy-import regression.
+  Files: eval/__init__.py, eval/faithfulness.py,
+  tests/test_eval_faithfulness.py. Closes EVAL-01.
+
+- [ ] 04-02-PLAN.md — **Wave 1:** EVAL-02 + EVAL-03 latency aggregates.
+  eval/run_eval.py — sequential 60-query harness over data/aac_user_0{1,2,3}/
+  with simulated cues, JSONL crash-resume at outputs/eval_run_<ts>.jsonl,
+  final aggregates at outputs/phase3_results.json (per CONTEXT.md shape:
+  aggregate, per_persona, per_query, config_snapshot, commit_sha,
+  wall_time_seconds). 20-cue alignment subset at eval/cue_alignment_subset.json
+  drives the multimodal_alignment metric. WALL_TIME=<s> token printed.
+  Retry-once-then-skip on Groq transient errors. 10+ tests. Files:
+  eval/run_eval.py, eval/cue_alignment_subset.json, tests/test_eval_run.py.
+  Closes EVAL-02 + EVAL-03 latency aggregates.
+
+- [ ] 04-03-PLAN.md — **Wave 2:** EVAL-04 ablation matrix. eval/ablations.py
+  produces outputs/ablations.json with 5 rows: A1 (TF-IDF M2 vs LLM Phase 3
+  intent router → intent_accuracy), A2 (no-rerank vs cross-encoder rerank →
+  P@3 + faithfulness pair), A3 (MiniLM vs bge-small-en-v1.5 → P@3, separate
+  chroma_db slug — demo collection byte-stable), A4 (entity-overlap M2 vs
+  NLI Phase 3 on cached responses — no new Groq calls). _run_60_with_override
+  try/finally save-restore guarantees no ablation state leaks. eval/entity_overlap.py
+  M2 baseline scorer (pure-stdlib). 8+ tests. Depends on Wave 1 (reuses
+  eval/run_eval.py helpers + eval/faithfulness.py). Files: eval/entity_overlap.py,
+  eval/ablations.py, tests/test_eval_ablations.py. Closes EVAL-04.
+
+- [ ] 04-04-PLAN.md — **Wave 3:** EVAL-05 plots + Phase 4 orchestrator.
+  eval/plots.py produces 4 PNGs (baseline_vs_phase3, latency_cdf with P95
+  axvline, ablation_p3, intent_per_class) — matplotlib lazy-imported with
+  Agg headless backend, DPI 150, seaborn-v0_8-whitegrid style. M2_BASELINE
+  constant pulled from STATE.md '''Carried Forward'''. eval/__main__.py
+  single-command orchestrator chains run_eval → ablations → plots; non-zero
+  exit short-circuits. 8+ tests including PNG header magic check + M2 baseline
+  numeric guard + orchestrator chain subprocess. Depends on Wave 1 + Wave 2.
+  Files: eval/plots.py, eval/__main__.py, tests/test_eval_plots.py.
+  Closes EVAL-05. **Closes Phase 4 in entirety.**
+
+**Closure criteria:** all 5 phase requirements (EVAL-01..05) closed against
+the locked CONTEXT.md decisions; outputs/phase3_results.json + outputs/ablations.json
++ 4 outputs/*.png produced; demo-version anchor c70d7c0 unchanged
+(additive code in eval/ only — pipeline/, perception/, app.py byte-stable);
+requirements.txt diff vs c70d7c0 is empty (matplotlib install handled with
+clean ImportError if missing); 250+ pre-existing tests stay green; 30+ new
+tests added; lazy-import discipline preserved across all eval modules.
+
 ---
 
 ## Phase 5: Paper, Demo Video, Slides, Submission
