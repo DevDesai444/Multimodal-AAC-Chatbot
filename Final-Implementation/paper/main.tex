@@ -1,0 +1,84 @@
+% Multimodal AAC Chatbot — Phase 3 final paper.
+% CSE 635 (Spring 2026), Project 4.
+% Author: Dev Desai (devchira@buffalo.edu).
+%
+% Template: ACL Anthology (acl.sty + acl_natbib.bst), vendored under paper/
+% from https://github.com/acl-org/acl-style-files.
+%
+% Build (from repo root):
+%   bash scripts/compile_paper.sh
+% Or manually (from paper/):
+%   pdflatex -interaction=nonstopmode main.tex
+%   bibtex   main
+%   pdflatex -interaction=nonstopmode main.tex
+%   pdflatex -interaction=nonstopmode main.tex
+%
+% Plan 05-02 (this file) ships the SCAFFOLDING. Section bodies are
+% drafted in Plan 05-03 — each section file contains a TODO placeholder
+% so the document compiles cleanly from the start.
+%
+% Page budget: <= 5 pages excluding references (course brief / ACL spec).
+% Engine: pdflatex (NOT XeLaTeX --- keep portable on the demo laptop).
+%
+% Figures (paper/figures/, populated by scripts/pull_paper_figures.py):
+%   - architecture_diagram.png     (Figure 1, paper section 3)
+%   - baseline_vs_phase3.png       (Figure 2, paper section 4)
+%   - ablation_p3.png              (Figure 3, paper section 5)
+%   - latency_cdf.png              (Figure 4, paper section 4)
+%   - intent_per_class.png         (Figure 5, paper section 6)
+
+\documentclass[11pt]{article}
+
+\usepackage[hyperref]{acl}
+\usepackage{times}
+\usepackage{latexsym}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{microtype}
+\usepackage{inconsolata}
+
+% Make figures discoverable from paper/figures/ without retyping the path.
+\graphicspath{{figures/}}
+
+\title{Multimodal Augmentative and Alternative Communication via\\
+       Training-Free Agentic Retrieval and Live Cue Fusion}
+
+\author{Dev Desai \\
+        University at Buffalo \\
+        \texttt{devchira@buffalo.edu}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+% TODO 05-03: 4-6 sentence abstract.
+% Should cover:
+%   1. AAC chatbot problem framing (training-free constraint).
+%   2. Folder-driven product surface + 5-bucket retrieval pipeline.
+%   3. Multimodal cue fusion (BON-03 gaze, BON-04 conflict resolution).
+%   4. Headline metric deltas vs Milestone 2 baseline.
+%   5. Latency-budget compliance (< 6 s P95).
+Placeholder abstract --- filled in plan 05-03.
+\end{abstract}
+
+% --- Section bodies ----------------------------------------------------
+% Each \input target is a stub in plan 05-02; plan 05-03 replaces them
+% with full prose. Order is the canonical ACL section order documented
+% in 05-CONTEXT.md <decisions> Paper section list.
+\input{sections/01_intro}
+\input{sections/02_related_work}
+\input{sections/03_data_arch}
+\input{sections/04_experiments}
+\input{sections/05_ablations}
+\input{sections/06_error_analysis}
+\input{sections/07_limitations}
+\input{sections/08_conclusion}
+
+% --- References --------------------------------------------------------
+% refs.bib ships in plan 05-02 with the 6 core citations; plan 05-03
+% adds further \cite{} sites in the section bodies.
+\bibliography{refs}
+\bibliographystyle{acl_natbib}
+
+\end{document}

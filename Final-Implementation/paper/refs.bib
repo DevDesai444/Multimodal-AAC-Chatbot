@@ -1,0 +1,97 @@
+% refs.bib --- Multimodal AAC Chatbot (CSE 635 Project 4) bibliography.
+%
+% Cite-key conventions for plan 05-03:
+%   <last-author><year><slug>     e.g. reimers2019sentencebert
+%   For institutional / team works: <orgslug><year><slug>  e.g. groq2024llama
+%
+% Six core entries land in plan 05-02 (this file). Plan 05-03 may add
+% supplementary entries; the section drafts then resolve to these keys.
+%
+% BibTeX style is acl_natbib.bst (vendored at paper/acl_natbib.bst from
+% the canonical ACL Anthology source).
+
+% ---------------------------------------------------------------------
+% 1. Milestone 2 baseline (this project's prior phase).
+% ---------------------------------------------------------------------
+@techreport{desai2026milestone2,
+  author      = {Desai, Dev},
+  title       = {Multimodal AAC Baseline (Milestone 2)},
+  institution = {University at Buffalo, CSE 635 Spring 2026},
+  year        = {2026},
+  month       = apr,
+  note        = {Course technical report. Source: \texttt{milestone2\_devchira\_v1.pdf}.}
+}
+
+% ---------------------------------------------------------------------
+% 2. Llama 3.1 on Groq (primary generation tier).
+% ---------------------------------------------------------------------
+@misc{groq2024llama,
+  author       = {{Groq Inc.}},
+  title        = {Llama 3.1 8B Instant on Groq},
+  year         = {2024},
+  howpublished = {\url{https://groq.com/}},
+  note         = {Hosted inference endpoint; latency-optimized tier used in this work.}
+}
+
+% ---------------------------------------------------------------------
+% 3. MediaPipe perception framework (live cue pipeline).
+% ---------------------------------------------------------------------
+@article{lugaresi2019mediapipe,
+  author  = {Lugaresi, Camillo and Tang, Jiuqiang and Nash, Hadon and McClanahan, Chris and Uboweja, Esha and Hays, Michael and Zhang, Fan and Chang, Chuo-Ling and Yong, Ming Guang and Lee, Juhyun and Chang, Wan-Teh and Hua, Wei and Georg, Manfred and Grundmann, Matthias},
+  title   = {{MediaPipe}: A Framework for Building Perception Pipelines},
+  journal = {arXiv preprint arXiv:1906.08172},
+  year    = {2019}
+}
+
+% ---------------------------------------------------------------------
+% 4. Sentence-BERT (sentence embeddings; underpins all-MiniLM-L6-v2).
+% ---------------------------------------------------------------------
+@inproceedings{reimers2019sentencebert,
+  author    = {Reimers, Nils and Gurevych, Iryna},
+  title     = {{Sentence-BERT}: Sentence Embeddings using {Siamese BERT}-Networks},
+  booktitle = {Proceedings of the 2019 Conference on Empirical Methods in Natural Language Processing (EMNLP)},
+  pages     = {3982--3992},
+  year      = {2019},
+  publisher = {Association for Computational Linguistics}
+}
+
+% ---------------------------------------------------------------------
+% 5. MiniLM (covers all-MiniLM-L6-v2 embedder AND ms-marco-MiniLM-L-6-v2
+%    cross-encoder reranker --- both descend from the same architecture).
+% ---------------------------------------------------------------------
+@inproceedings{wang2020minilm,
+  author    = {Wang, Wenhui and Wei, Furu and Dong, Li and Bao, Hangbo and Yang, Nan and Zhou, Ming},
+  title     = {{MiniLM}: Deep Self-Attention Distillation for Task-Agnostic Compression of Pre-Trained Transformers},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  year      = {2020}
+}
+
+% ---------------------------------------------------------------------
+% 6. DeBERTaV3 (covers nli-deberta-v3-small faithfulness gate).
+% ---------------------------------------------------------------------
+@inproceedings{he2021deberta,
+  author    = {He, Pengcheng and Gao, Jianfeng and Chen, Weizhu},
+  title     = {{DeBERTaV3}: Improving {DeBERTa} using {ELECTRA}-Style Pre-Training with Gradient-Disentangled Embedding Sharing},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2023}
+}
+
+% ---------------------------------------------------------------------
+% 7. Cross-encoder rerank methodology (Nogueira and Cho).
+% ---------------------------------------------------------------------
+@inproceedings{nogueira2019passage,
+  author    = {Nogueira, Rodrigo and Cho, Kyunghyun},
+  title     = {Passage Re-ranking with {BERT}},
+  booktitle = {arXiv preprint arXiv:1901.04085},
+  year      = {2019}
+}
+
+% ---------------------------------------------------------------------
+% 8. BAAI BGE embeddings (used in A3 ablation row).
+% ---------------------------------------------------------------------
+@misc{bge2023embedding,
+  author       = {{BAAI Flag Embedding Team}},
+  title        = {{BGE} General Embeddings ({bge-small-en-v1.5})},
+  year         = {2023},
+  howpublished = {\url{https://huggingface.co/BAAI/bge-small-en-v1.5}}
+}
