@@ -51,14 +51,6 @@ from perception.config import BON03_GAZE_REGIONS  # PLAN 03-03 — gaze region r
 
 _logger = logging.getLogger("app")
 
-# Fragment refresh cadence for the live preview. Producer thread runs at
-# perception.config.FRAME_HZ = 10 Hz; polling faster just re-encodes the
-# same frame and saturates the websocket → flicker. 10 Hz matches the
-# producer rate and is the practical ceiling for Streamlit's polling-based
-# image streaming. The <img>↔<div> type-swap that caused the original
-# flicker is fixed in _render_webcam_tile (LIVE branch always paints an <img>).
-_PREVIEW_REFRESH_S = 0.1
-
 # ---------- page config (must run before any st.* widget call) ----------
 st.set_page_config(page_title="Multimodal AAC Demo", layout="wide")
 
@@ -681,6 +673,28 @@ def _on_folder_open_clicked(path_input: str) -> None:
         st.error(f"Ingest failed: {type(e).__name__}: {e}")
         return
 
+    # REG-C UX fix (2026-05-04): ingest-time model pre-warm.
+    # Without this, the user's FIRST Submit pays an ~80 s cold-load tax
+    # (MiniLM embedder + ms-marco cross-encoder + Groq client init).
+    # The reranker / retrieval modules cache these at module scope, so
+    # one synthetic respond() call here moves the wait into the progress
+    # bar where users already expect to wait. Failures are non-fatal —
+    # a pre-warm error just means the first real Submit pays cold-load
+    # cost as before. We silence Streamlit warnings about session-state
+    # not existing for the synthetic session_id by passing a unique slug.
+    try:
+        progress_bar.progress(0.95, text="Loading models (one-time warm-up)…")
+        respond(
+            candidate_slug,
+            "warmup",
+            "neutral",
+            None,
+        )
+        progress_bar.progress(1.0, text="Ready.")
+    except Exception:
+        # Non-fatal: first Submit will just pay the cold-load cost.
+        _logger.exception("ingest-time pre-warm failed (non-fatal)")
+
     progress_bar.empty()
     final_slug, _hist = _record_folder_in_history(
         abs_path=abs_path,
@@ -710,15 +724,30 @@ def _render_hero_header() -> None:
     )
 
 
-@st.fragment(run_every=_PREVIEW_REFRESH_S)
-def _render_live_preview_fragment() -> None:
-    """Refresh only the live preview and cue badge at _PREVIEW_REFRESH_S cadence.
+def _render_browser_video_tile() -> None:
+    """Render the live webcam tile using a browser-native HTML5 <video>.
 
-    Uses Streamlit's native @st.fragment(run_every=...) auto-rerun. The
-    fragment paints once per tick and returns; Streamlit re-invokes it on
-    its own scheduler without blocking the parent script. Buttons "I said
-    yes" / "I said no" are rendered OUTSIDE this fragment (in
-    _render_left) so their own st.rerun() does not interfere.
+    ARCHITECTURAL PIVOT (browser-video-python-classify, 2026-05-04):
+
+    Display layer is now 100% browser-side. Inline JavaScript calls
+    navigator.mediaDevices.getUserMedia({video: true}) and assigns the
+    MediaStream to a <video> element. No Python frame painting, no
+    Streamlit rerun loop for display.
+
+    Classification layer is UNCHANGED — perception.mediapipe_pipeline
+    still taps the camera via cv2.VideoCapture in its background thread.
+    macOS allows two simultaneous consumers of the same physical camera;
+    each gets its own frame stream.
+
+    Cue badge below the video stays Python-rendered (reads cs.latest_cue()
+    + cs.has_fired()) and updates on natural script reruns (form submit,
+    button click) — sufficient for the demo because the partner-says
+    Submit IS the trigger that needs a fresh cue.
+
+    SECURE-CONTEXT REQUIREMENT: getUserMedia only works on http://localhost
+    or HTTPS. The fallback message in the helper points the user there
+    if the camera permission is denied or the page was loaded via a
+    network URL.
     """
     folder_slug: str = st.session_state["folder_slug"]
     camera_index = int(st.session_state["camera_index"])
@@ -726,25 +755,9 @@ def _render_live_preview_fragment() -> None:
     st.subheader("Webcam")
 
     cs = _cue_stream(folder_slug, st.session_state["cue_mode"], camera_index)
-    frame_slot = st.empty()
     cue_slot = st.empty()
 
-    # First-tick warm-up: producer thread takes ~100 ms to populate
-    # _latest_frame_rgb after start(). Do up to 5 quick polls (≤500 ms
-    # total) so the very first paint shows a real frame instead of the
-    # "Starting webcam..." placeholder. Subsequent ticks of the main
-    # loop poll at _PREVIEW_REFRESH_S cadence (10 Hz).
-    if cs is not None and cs.mode == "LIVE":
-        for _ in range(5):
-            if cs.latest_frame_data_uri() is not None:
-                break
-            time.sleep(0.1)
-
-    # Stall warning + LIVE-unavailable banner are paint-once below the
-    # placeholders. They are read from session_state / cs.is_healthy()
-    # at fragment-entry time; transient unhealthiness during the live
-    # loop does not re-trigger them, which matches the previous build's
-    # behaviour (the "Restart stream" button is the recovery path).
+    # Stall warning + LIVE-unavailable banner unchanged from prior build.
     if cs is not None and st.session_state["cue_mode"] == "Live MediaPipe":
         if not cs.is_healthy():
             st.warning("Live stream stalled — click ↻ Restart stream.")
@@ -757,7 +770,58 @@ def _render_live_preview_fragment() -> None:
             "Falling back to Simulated cue log mode."
         )
 
-    _render_webcam_tile(cs, frame_slot, cue_slot)
+    # Browser-native <video> + getUserMedia. Mirrored via transform: scaleX(-1).
+    # Fallback <div> is shown if the user denies camera permission or the
+    # page was loaded via a non-secure URL (anything other than localhost
+    # or HTTPS).
+    _W = p_config.WEBCAM_FRAME_W
+    _H = p_config.WEBCAM_FRAME_H
+    video_html = f"""
+    <div style="margin-bottom:8px;">
+      <video id="aac-browser-video"
+             autoplay playsinline muted
+             width="{_W}" height="{_H}"
+             style="display:block;border-radius:8px;background:#111;
+                    transform:scaleX(-1);object-fit:cover;"></video>
+      <div id="aac-browser-video-err"
+           style="display:none;width:{_W}px;height:{_H}px;
+                  align-items:center;justify-content:center;
+                  background:#1F2937;color:#F9FAFB;border-radius:8px;
+                  font-size:13px;text-align:center;padding:8px;
+                  box-sizing:border-box;">
+        Camera unavailable. Make sure you opened the app via
+        http://localhost:8501 (not the network URL), and that the
+        browser has camera permission.
+      </div>
+      <div style="font-size:13px;color:#6B7280;margin-top:4px;">
+        Webcam (browser display)
+      </div>
+    </div>
+    <script>
+    (function() {{
+      const v = document.getElementById('aac-browser-video');
+      const err = document.getElementById('aac-browser-video-err');
+      if (!v || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {{
+        if (v) v.style.display = 'none';
+        if (err) err.style.display = 'flex';
+        return;
+      }}
+      // Avoid restarting an already-running stream on Streamlit reruns.
+      if (v.srcObject) return;
+      navigator.mediaDevices.getUserMedia({{ video: true, audio: false }})
+        .then(function(stream) {{
+          v.srcObject = stream;
+        }})
+        .catch(function(e) {{
+          v.style.display = 'none';
+          err.style.display = 'flex';
+        }});
+    }})();
+    </script>
+    """
+    st.markdown(video_html, unsafe_allow_html=True)
+
+    _render_webcam_tile(cs, cue_slot)
 
 
 # ---------- left column: hero header, webcam, camera selectbox, cue badge, mode, reset ----------
@@ -813,24 +877,28 @@ def _render_left(left) -> None:
         if _armed in ("yes", "no"):
             st.caption(f"🗣 Armed for next submit: '{_armed}' (auto-clears after submit)")
 
-        _render_live_preview_fragment()
+        _render_browser_video_tile()
 
-        col_restart, _spacer = st.columns([1, 3])
-        with col_restart:
-            if st.button("↻ Restart stream", type="secondary", key="restart_stream_btn"):
-                try:
-                    cs = _cue_stream(
-                        folder_slug,
-                        st.session_state["cue_mode"],
-                        int(st.session_state["camera_index"]),
-                    )
-                    if cs is not None:
-                        cs.stop(timeout_s=2.0)
-                except Exception:
-                    pass
-                _cue_stream.clear()
-                st.toast("Restarting cue stream…", icon="🔄")
-                st.rerun()
+        # ↻ Restart stream — narrowed purpose after the browser-video pivot.
+        # The browser <video> element runs its own getUserMedia stream and
+        # is unaffected by this button. This click ONLY restarts the
+        # Python-side cv2/MediaPipe pipeline (cs.stop() + clear cache +
+        # rerun), which is the recovery path when the cue classifier
+        # stream stalls.
+        if st.button("↻ Restart stream", type="secondary", key="restart_stream_btn"):
+            try:
+                cs = _cue_stream(
+                    folder_slug,
+                    st.session_state["cue_mode"],
+                    int(st.session_state["camera_index"]),
+                )
+                if cs is not None:
+                    cs.stop(timeout_s=2.0)
+            except Exception:
+                pass
+            _cue_stream.clear()
+            st.toast("Restarting cue stream…", icon="🔄")
+            st.rerun()
 
         st.write("")
 
@@ -926,69 +994,20 @@ def _render_left(left) -> None:
                                 st.rerun()
 
 
-def _render_webcam_tile(cs: Optional[CueStream], frame_slot, cue_slot) -> None:
-    """One-shot render of webcam frame + cue badge.
+def _render_webcam_tile(cs: Optional[CueStream], cue_slot) -> None:
+    """Render the cue badge ONLY (display moved to browser <video>).
 
-    Plan A polling: the frame is read once per Streamlit rerun. A
-    production live loop with a sub-second polling cadence would
-    require st_autorefresh or threading inside the script body,
-    which Streamlit explicitly discourages. The per-rerun read is
-    sufficient for the demo (the user's interactions with widgets
-    already trigger reruns at human cadence).
+    ARCHITECTURAL PIVOT (browser-video-python-classify, 2026-05-04):
+    Frame painting is gone — the browser-native <video> element in
+    _render_browser_video_tile owns the display loop entirely. This
+    function now renders only the cue badge under the video tile.
 
-    Order matters (issue #2 fix):
+    Order matters (issue #2 fix, preserved):
         1. read latest_cue + has_fired,
         2. compute badge HTML,
         3. write last_cue_label / last_cue_age_s into session_state,
         4. emit the badge.
     """
-    # Frame
-    # LIVE-mode rendering uses an inline base64 JPEG data URI inside a
-    # markdown <img> tag instead of st.image(ndarray). This bypasses
-    # Streamlit's MemoryMediaFileStorage entirely — at 10 Hz, st.image
-    # otherwise generates a fresh media file ID per tick which gets evicted
-    # before the browser fetches it, surfacing as a broken-image "?" icon
-    # in the UI (and MediaFileStorageError tracebacks in the terminal).
-    # Caching the last good data URI in session_state lets us repaint the
-    # previous frame whenever latest_frame_data_uri() momentarily returns
-    # None, so the <img> never swaps to a placeholder div.
-    if cs is not None and cs.mode == "LIVE":
-        data_uri = cs.latest_frame_data_uri()
-        if data_uri is not None:
-            st.session_state["_last_webcam_data_uri"] = data_uri
-        else:
-            data_uri = st.session_state.get("_last_webcam_data_uri")
-        if data_uri is None:
-            # First-tick fallback: no frame produced yet. Render a fixed-size
-            # placeholder div so the surrounding column doesn't reflow when
-            # the first frame lands a moment later.
-            frame_slot.markdown(
-                f"<div class='webcam-frame' style='width:{p_config.WEBCAM_FRAME_W}px;"
-                f"height:{p_config.WEBCAM_FRAME_H}px;display:flex;"
-                f"align-items:center;justify-content:center;color:#6B7280;'>"
-                "Starting webcam...</div>",
-                unsafe_allow_html=True,
-            )
-        else:
-            frame_slot.markdown(
-                f"<img src='{data_uri}' "
-                f"width='{p_config.WEBCAM_FRAME_W}' "
-                f"height='{p_config.WEBCAM_FRAME_H}' "
-                f"style='display:block;border-radius:8px;' "
-                f"alt='Webcam (live)' />"
-                f"<div style='font-size:13px;color:#6B7280;margin-top:4px;'>"
-                f"Webcam (live)</div>",
-                unsafe_allow_html=True,
-            )
-    else:
-        frame_slot.markdown(
-            f"<div class='webcam-frame' style='width:{p_config.WEBCAM_FRAME_W}px;"
-            f"height:{p_config.WEBCAM_FRAME_H}px;display:flex;"
-            f"align-items:center;justify-content:center;color:#6B7280;'>"
-            "Simulated mode - no live preview</div>",
-            unsafe_allow_html=True,
-        )
-
     # Cue badge - IMPORTANT: compute the HTML BEFORE writing
     # last_cue_label / last_cue_age_s into session_state. The badge
     # uses cs.has_fired() (NOT a session_state lookup) to detect the
@@ -1004,16 +1023,6 @@ def _render_webcam_tile(cs: Optional[CueStream], frame_slot, cue_slot) -> None:
     st.session_state["last_cue_label"] = label
     st.session_state["last_cue_age_s"] = age_s
     cue_slot.markdown(badge_html, unsafe_allow_html=True)
-
-    # NOTE (webcam-blank-cues-stuck fix, 2026-05-04): the BON-04
-    # "I said yes" / "I said no" button pair has been moved OUT of this
-    # function and into _render_left, rendered BEFORE the live preview
-    # fragment. Reason: their st.rerun() interacted badly with the
-    # fragment's internal while-True loop (the rerun never reached
-    # the fragment teardown path because the fragment thread was
-    # blocked in time.sleep). Rendering the buttons in the main script
-    # body keeps their behaviour identical (FOLD via
-    # _pending_user_spoken_intent) but isolates them from the live loop.
 
 
 def _cue_badge_html(
