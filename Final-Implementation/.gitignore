@@ -21,7 +21,9 @@ outputs/eval_run_*.jsonl
 /paper/main.blg
 /paper/main.toc
 /paper/main.pdf
-/paper/figures/
+# paper/figures/: ignore generated PNGs but track the dir via .gitkeep
+/paper/figures/*
+!/paper/figures/.gitkeep
 /outputs/demo_video.mp4
 /outputs/slides.pptx
 /outputs/ProjectPhase3_*.zip
