@@ -8,6 +8,14 @@ Phase 3 BON-01 (latency-optimised fallback) appended two keys to
 RespondResult — see the class body below. They default to False / None
 on the happy path; the inspector chip in app.py reads them via
 `last.get('fallback')` so pre-BON-01 cached results don't KeyError.
+
+Phase 3 BON-04 (structured-conflict UI, whisper-FREE) appended a
+single bool key after the BON-01 keys — see `conflict_detected` in the
+class body below. True iff the user-spoken intent (from the
+'I said yes' / 'I said no' button pair in app.py) contradicts the
+active cue label per pipeline.conflict_resolver. Same `.get()` guard
+pattern in app.py for backward compat with cached results from
+earlier sessions.
 """
 from typing import List, Literal, Optional, TypedDict
 
@@ -50,3 +58,10 @@ class RespondResult(TypedDict):
     # rendered when fallback is True.
     fallback: bool
     fallback_model: Optional[str]
+    # Phase 3 BON-04 (structured-conflict UI, whisper-FREE). True iff the
+    # user-spoken intent (from the 'I said yes' / 'I said no' button pair in
+    # app.py) contradicts the active cue label per
+    # pipeline.conflict_resolver.detect_conflict. When True, `candidates`
+    # has 4 entries (one prepended 'Did you mean…?' clarification + the
+    # original 3); when False, `candidates` retains its 3-entry shape.
+    conflict_detected: bool
