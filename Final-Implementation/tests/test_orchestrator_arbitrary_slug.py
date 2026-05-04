@@ -62,11 +62,16 @@ def mocked_pipeline(monkeypatch):
     })
     # Mock prompt composer → return tiny system + user strings
     monkeypatch.setattr(o, "compose_prompt", lambda **kwargs: ("sys", "usr"))
-    # Mock generation → return 3 placeholder candidates
+    # Mock generation → return 3 placeholder candidates. Phase 3 BON-01 added
+    # fallback_used / fallback_model keys to GenerationResult; mirror them here
+    # so orchestrator.respond() can populate result["fallback"] / result
+    # ["fallback_model"] without KeyError.
     monkeypatch.setattr(o, "generate_three_candidates", lambda sys_msg, usr_msg: {
         "candidates": ["candidate A", "candidate B", "candidate C"],
         "prompt_tokens": 10,
         "completion_tokens": 30,
+        "fallback_used": False,
+        "fallback_model": None,
     })
 
 

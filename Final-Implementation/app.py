@@ -1032,6 +1032,11 @@ _BUCKET_HEX = {
     "social":        ("#F0E442", "#1F2937"),
 }
 
+# Phase 3 BON-01 — yellow fallback chip rendered next to the latency
+# chips when result["fallback"] is True. Hex pair MUST match
+# _LATENCY_HEX["yellow"] for visual parity.
+_FALLBACK_CHIP_HEX = ("#F59E0B", "#1F2937")  # BON-01 yellow fallback chip; matches _LATENCY_HEX["yellow"]
+
 
 def _latency_token(total_ms: int) -> str:
     """Map a total latency in ms to one of {green, yellow, red}.
@@ -1077,6 +1082,30 @@ def _latency_chip_html(stage: str, ms: int, token: str) -> str:
         f"border-radius:6px;font-family:Roboto Mono, monospace;font-size:13px;"
         f"background:{bg};color:{fg};'>"
         f"{stage} {ms}ms</span>"
+    )
+
+
+def _fallback_chip_html(model) -> str:
+    """Phase 3 BON-01 — yellow `fallback: <model>` chip.
+
+    Rendered alongside the existing latency chips when result["fallback"]
+    is True. Returns "" when `model` is None / empty so the inspector can
+    safely concat the helper output unconditionally.
+
+    Visual style matches _latency_chip_html exactly (same inline span,
+    same border-radius / padding / font) so the chip lands inline with
+    the latency row. Hex pair sourced from _FALLBACK_CHIP_HEX, which is
+    pinned to _LATENCY_HEX["yellow"] = ("#F59E0B", "#1F2937") per
+    CONTEXT.md BON-01 decision.
+    """
+    if not model:
+        return ""
+    bg, fg = _FALLBACK_CHIP_HEX
+    return (
+        f"<span style='display:inline-block;margin-right:8px;padding:4px 10px;"
+        f"border-radius:6px;font-family:Roboto Mono, monospace;font-size:13px;"
+        f"background:{bg};color:{fg};'>"
+        f"fallback: {model}</span>"
     )
 
 
@@ -1170,6 +1199,10 @@ def _render_inspector(last: dict) -> None:
             _latency_chip_html(stage, int(lat[stage]), token)
             for stage in ("router", "retrieve", "rerank", "generate", "total")
         )
+        # Phase 3 BON-01 — append yellow fallback chip when generation fell back.
+        # Uses last.get(...) so pre-BON-01 cached results don't KeyError.
+        if last.get("fallback"):
+            chips += _fallback_chip_html(last.get("fallback_model"))
         st.markdown(
             f"<div style='display:flex;flex-wrap:wrap;'>{chips}</div>",
             unsafe_allow_html=True,

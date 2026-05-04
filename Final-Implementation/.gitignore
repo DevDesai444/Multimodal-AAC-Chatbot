@@ -5,6 +5,7 @@ __pycache__/
 chroma_db/
 chroma_db_bge/
 outputs/run.log
+outputs/*.log
 *.egg-info/
 .DS_Store
 .streamlit/folder_history.json
