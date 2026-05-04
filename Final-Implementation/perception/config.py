@@ -56,3 +56,21 @@ STREAM_HEALTH_WINDOW_S = 2.0        # CueStream.is_healthy() returns False if no
 STREAMLIT_PORT = 8501               # default `streamlit run app.py` port
 LATENCY_GREEN_MS = 6000             # total < 6000 → green badge (UI-SPEC)
 LATENCY_YELLOW_MS = 8000            # 6000 ≤ total < 8000 → yellow; ≥ 8000 → red
+
+# ---- Phase 3 BON-03: Gaze-based retrieval (per CONTEXT.md D-decisions) ----
+GAZE_HOLD_MS = 1500       # sustained-gaze threshold for emitting gaze_hit (CONTEXT.md: 1.5 s)
+GAZE_PRIOR_BUMP = 2.0     # pi[bucket] set to this on gaze_hit (CONTEXT.md)
+GAZE_DECAY = 0.1          # subtract per subsequent respond() call until back toward 1.0 (CONTEXT.md)
+
+# 5 normalized regions in pipeline.config.BUCKETS order. (x_min, y_min, x_max, y_max).
+# Layout: 5 vertical strips across the page width, one per bucket. The Streamlit
+# inspector renders them as labelled divs at the SAME normalized coords so the
+# user can visually aim their gaze. (Webcam frame x is mirrored vs page x; the
+# gaze classifier mirrors the x coordinate so right-of-screen reads as right-of-frame.)
+BON03_GAZE_REGIONS = {
+    "family":        (0.00, 0.00, 0.20, 1.00),
+    "medical":       (0.20, 0.00, 0.40, 1.00),
+    "daily_routine": (0.40, 0.00, 0.60, 1.00),
+    "preferences":   (0.60, 0.00, 0.80, 1.00),
+    "social":        (0.80, 0.00, 1.00, 1.00),
+}
