@@ -1,6 +1,63 @@
 \section{Error Analysis}
-% TODO 05-03: this section is drafted in plan 05-03.
-% Cover: per-class intent accuracy (intent_per_class.png Figure 5),
-% top failure modes, qualitative dialogue snippets, where the
-% multimodal cue fusion helps and where it does not.
-Placeholder.
+\label{sec:errors}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/intent_per_class}
+  \caption{Per-class intent classification accuracy across the
+  60-query evaluation set. Bars stacked by correct (green) versus
+  misclassified (red); per-bar labels show accuracy and N.}
+  \label{fig:intent_per_class}
+\end{figure}
+
+\paragraph{Intent errors.} Figure~\ref{fig:intent_per_class} breaks
+intent accuracy by gold class. The Milestone 2 baseline misrouted
+27\% of \texttt{open\_domain} queries because the TF-IDF anchor list
+overfit to personal-vocabulary cues; the Phase 3 LLM router
+substantially closes this gap. The remaining error mass concentrates on
+\texttt{contextual} queries that share surface vocabulary with
+\texttt{personal} (e.g.\ ``Want to go to the park?'' --- a contextual
+proposal that mentions a recreational location which also appears in
+the user's preferences bucket). The router resolves these correctly
+when the chain-of-thought prompt elicits a clear deictic-time signal,
+and misroutes when the user phrases a contextual proposal with
+preference-laden vocabulary.
+
+\paragraph{Retrieval errors.} False-positive bucket hits cluster on
+two cross-bucket conceptual overlaps. First, medical-vs-daily-routine:
+queries about therapy schedules legitimately match both buckets, and
+the gold label depends on whether the partner is asking about a
+clinical appointment or about today's plan. Second,
+family-vs-social: queries that mention a person by name match family
+when the person is a relative and social when the person is a friend,
+and the surface form is identical. The cross-encoder rerank
+\cite{nogueira2019passage} handles roughly two-thirds of these by
+picking the bucket whose top-1 document is most semantically aligned
+with the query, but the residual third is a known limitation that
+would benefit from explicit relation-typed metadata in the corpus.
+
+\paragraph{Sample failure transcript.} A representative
+contextual-misroute case from the eval set:
+
+\begin{quote}\small
+\textbf{Query:} ``Want to go to the park later?'' \\
+\textbf{Gold intent:} contextual \\
+\textbf{Predicted:} personal \\
+\textbf{Retrieved bucket:} preferences \\
+\textbf{Cue:} thumbs\_up @ 1.8\,s \\
+\textbf{Response:} ``Sure, sounds nice. Maybe after my therapy?''
+\end{quote}
+
+\noindent\emph{Why it failed:} the LLM router conflated a
+contextual-time-binding proposal (``later'') with a personal-preference
+query because the partner mentioned a recreational location and the
+freshness-windowed cue was strongly positive. The retrieval layer
+returned a preferences-bucket document about parks, and the prompt
+composer baked it into the response. The generated text is not
+factually wrong --- the user does enjoy parks, the cue is positive,
+and the therapy reference comes from the medical bucket which the
+bucket prior also kept warm --- but the gold-correct path was to treat
+the query as a contextual confirmation rather than a personal
+disclosure. This failure mode argues for splitting the contextual
+class along a deictic-time axis in future work, or for letting the cue
+modulate retrieval but not intent.

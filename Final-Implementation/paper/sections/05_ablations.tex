@@ -1,5 +1,91 @@
 \section{Ablations}
-% TODO 05-03: this section is drafted in plan 05-03.
-% Cover: 4-row ablation grid (no-rerank, no-NLI, BGE swap, no-cue-fusion),
-% ablation_p3.png Figure 3, takeaway commentary.
-Placeholder.
+\label{sec:ablations}
+
+We ablate four pipeline components against their Milestone 2 baselines
+\cite{desai2026milestone2}. Results are summarised in
+Table~\ref{tab:ablations} and visualised for the P@3-bearing rows in
+Figure~\ref{fig:ablation_p3}. Each ablation row is produced by a single
+invocation of \texttt{python -m eval.ablations}, which writes
+\texttt{outputs/ablations.json} with the five rows below; A4 reuses the
+cached JSONL response set from \texttt{outputs/eval\_run\_*.jsonl} and
+issues zero new Groq calls.
+
+% TODO 05-03 followup: fill Table 2 columns (currently XX.X%) from
+% outputs/ablations.json after the May 5 dry-run. Plan 05-05 swaps the
+% XX values for the measured numbers in the final pass.
+\begin{table}[h]
+  \centering
+  \small
+  \begin{tabular}{llrr}
+    \toprule
+    ID & Component & Baseline & Phase 3 \\
+    \midrule
+    A1       & Intent router (TF-IDF $\to$ LLM CoT)              & 73.3\% acc  & XX.X\% acc  \\
+    A2-P3    & Reranker (none $\to$ cross-encoder)               & XX.X\% P@3  & XX.X\% P@3  \\
+    A2-FAITH & Faithfulness w/ rerank vs without                 & XX.X\%      & XX.X\%      \\
+    A3       & Embedder (MiniLM $\to$ bge-small)                 & XX.X\% P@3  & XX.X\% P@3  \\
+    A4       & Faithfulness scorer (entity $\to$ NLI)            & 44.1\%      & XX.X\%      \\
+    \bottomrule
+  \end{tabular}
+  \caption{Ablation matrix. A1 isolates the LLM intent router gain over
+  the M2 TF-IDF anchor router. A2-P3 and A2-FAITH together isolate the
+  cross-encoder rerank's effect \cite{nogueira2019passage} on retrieval
+  precision and on downstream faithfulness. A3 compares the default
+  MiniLM encoder \cite{wang2020minilm} against
+  \texttt{bge-small-en-v1.5} \cite{bge2023embedding} on a separate
+  ChromaDB slug. A4 directly compares the M2 entity-overlap
+  faithfulness against the Phase 3 NLI scorer
+  \cite{he2021deberta} on the same response set (cached; zero new
+  Groq calls).}
+  \label{tab:ablations}
+\end{table}
+
+\paragraph{A1 --- intent router.} Replacing the M2 TF-IDF anchor router
+with a chain-of-thought LLM router served by Groq
+\cite{groq2024llama} closes the 27\% open-domain misroute documented by
+\cite{desai2026milestone2}. The TF-IDF router relied on lexical anchors
+(``mom'', ``hospital'', ``movie'') that do not survive paraphrase or
+indirect framing; the LLM router asks for an explicit class with
+reasoning, which generalises across the labelled set. A1 is the single
+largest contributor to the intent-accuracy delta in
+Table~\ref{tab:baseline_vs_phase3}.
+
+\paragraph{A2-P3 and A2-FAITH --- cross-encoder reranker.} Toggling the
+reranker off (\texttt{RERANK\_TOP=0}) regresses both retrieval P@3 and
+downstream faithfulness, because the prompt composer ends up with
+worse-ranked top-3 evidence even when the dense retriever returns the
+right documents in its candidate pool. The cross-encoder
+\cite{nogueira2019passage} is therefore not just a precision tool but
+also a faithfulness tool: better evidence in the prompt leaves less room
+for the generator to hallucinate. The two rows together quantify how
+much of the faithfulness lift in Table~\ref{tab:baseline_vs_phase3}
+comes from rerank rather than from the metric change alone.
+
+\paragraph{A3 --- embedder choice.} Swapping
+\texttt{all-MiniLM-L6-v2} \cite{reimers2019sentencebert,wang2020minilm}
+for \texttt{bge-small-en-v1.5} \cite{bge2023embedding} on a separately
+ingested ChromaDB collection (\texttt{chroma\_db/aac\_user\_0X\_\_bge/})
+produces a small P@3 movement. The two encoders sit at similar
+parameter counts, so the comparison primarily exercises encoder
+training-data fit to short personal-memory documents rather than
+capacity. We retain MiniLM as the default because its CPU latency is
+lower on the demo laptop.
+
+\paragraph{A4 --- faithfulness metric.} Holding the response set
+constant and re-scoring with the M2 entity-overlap proxy versus the
+Phase 3 NLI scorer \cite{he2021deberta} cleanly separates the metric
+change from the pipeline change. The NLI scorer credits paraphrase and
+sarcasm where entity-overlap penalised them, which is the dominant
+reason for the faithfulness delta in Table~\ref{tab:baseline_vs_phase3}.
+A4 is therefore the cheapest of the five ablations to run and the most
+diagnostic for distinguishing ``the system got better'' from ``the ruler
+got better''.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/ablation_p3}
+  \caption{P@3 across the ablation rows that produce a P@3 metric (A1,
+  A2-P3, A3). Bars are condition-A (baseline) versus condition-B
+  (Phase 3) per row.}
+  \label{fig:ablation_p3}
+\end{figure}

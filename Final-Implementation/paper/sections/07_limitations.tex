@@ -1,6 +1,38 @@
 \section{Limitations}
-% TODO 05-03: this section is drafted in plan 05-03.
-% Cover: 3 fixture personas (small N), simulated cue fallback,
-% Groq API dependency, 60-query eval set is small for class-level
-% generalization claims.
-Placeholder.
+\label{sec:limitations}
+
+\paragraph{Synthetic data, no IRB.} The evaluation corpus consists of
+75 LLM-generated and manually-reviewed memory documents and 60
+labelled queries spread across three fixture personas. No real AAC
+user data is involved. Real AAC user studies require institutional
+review board approval and are out of scope for a course project; the
+deltas we report should therefore be read as evidence that the agentic
+pipeline upgrades work on a held-out labelled set with human-readable
+gold labels, not as a population-level efficacy claim.
+
+\paragraph{Single-user, single-session.} Bucket priors reset at the
+start of every session. The system has no long-term per-user learning
+beyond what is in the bound folder; a returning user's last-session
+gaze hits, accepts, and rejects do not influence today's retrieval.
+This is the right default for a demo system that runs on a fresh shell
+on the presenter's laptop, but a deployed AAC product would persist
+priors and the BON-02 session-preferred store across sessions with
+explicit per-user opt-in.
+
+\paragraph{Live demo dependence.} The MediaPipe perception layer
+\cite{lugaresi2019mediapipe} is sensitive to webcam quality and
+classroom lighting. The simulated-cue fallback path is the
+runtime safety net (the user can flip the toggle if the live stream
+hangs), and the macOS Continuity Camera caveat is handled by an
+explicit camera-index selectbox in the UI which prefers the built-in
+FaceTime camera over an iPhone hand-off camera. None of those
+mitigations make the live cue layer reliable in a worst-case room;
+the structured-conflict button pair (BON-04) gives the user a
+keyboard-only escape hatch for the conflict path.
+
+\paragraph{Latency dependence on Groq region health.} The 6-second
+latency budget is a wall-clock budget that includes the Groq round
+trip. BON-01 fallback to \texttt{llama-3.2-3b-instant} mitigates
+short spikes but does not eliminate the dependency on the hosted
+endpoint being reachable. A future on-device tier-3 fallback (for
+example a quantised local llama) would harden the offline path.

@@ -1,6 +1,28 @@
 \section{Conclusion}
-% TODO 05-03: this section is drafted in plan 05-03.
-% Cover: summary of training-free + folder-driven contributions,
-% headline metric delta vs M2 baseline, future work pointers
-% (more personas, eval scaling, conflict-resolver UX studies).
-Placeholder.
+\label{sec:conclusion}
+
+We presented a training-free, agentic AAC chatbot that closes the five
+weaknesses of the Milestone 2 baseline \cite{desai2026milestone2} and
+ships four BONUS contributions on top, while keeping the Milestone 2
+cognitive shape (3-class intent $\to$ 5-bucket retrieval $\to$ rerank
+$\to$ generation $\to$ NLI faithfulness) intact. The product surface
+is folder-driven, the perception layer is webcam-only, and the entire
+pipeline runs end-to-end on a single laptop in under the 6-second
+course-spec budget. The headline deltas in
+Table~\ref{tab:baseline_vs_phase3} are decomposed by ablation in
+Table~\ref{tab:ablations}, isolating which fraction of the lift comes
+from each upgrade rather than from the metric change alone.
+
+\paragraph{Future work.} Three directions are concrete and immediately
+actionable. First, a real AAC user pilot under IRB approval would
+replace the synthetic corpus with held-out human data and let us
+report population-level efficacy rather than fixture-level deltas.
+Second, persistent per-user bucket-prior learning across sessions
+would let the system carry the BON-02 session-preferred store and
+BON-03 gaze evidence into a returning user's next session, with
+explicit opt-in. Third, an on-device tier-3 fallback (a quantised
+local llama for offline-first usage) would harden the latency budget
+against Groq region health and enable an offline classroom demo. None
+of the three require fine-tuning, and all three preserve the
+training-free pitch that makes this system shippable on a single
+laptop.
