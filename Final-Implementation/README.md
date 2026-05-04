@@ -79,6 +79,14 @@ demo video:
   folders, ~15-20 min on a Groq-healthy machine). Produces
   `outputs/phase3_results.json`, `outputs/ablations.json`, and the 4
   paper plots.
+- `python scripts/render_slides.py` — generate `outputs/slides.pptx` (10
+  slides for the May 6 in-class demo).
+- `bash scripts/freeze_requirements.sh` — pin the demo-laptop environment
+  into `requirements.lock.txt` (run this AFTER the May 5 dry-run on the
+  demo laptop).
+- `python scripts/build_submission_zip.py` — produce
+  `outputs/ProjectPhase3_<UBid>.zip` (validates required artifacts before
+  zipping; excludes `.env` / `__pycache__` / `.planning/`).
 
 ## Key file map
 
@@ -190,6 +198,35 @@ these are gitignored runtime artefacts.
 - ❌ **Cloud deployment** — runs locally on the presenter's laptop.
 - ❌ **Beating SOTA on any single metric** — the story is the agentic
   architecture and multimodal fusion, not raw numbers.
+
+## Submission (May 6)
+
+The submission bundle is produced by:
+
+```bash
+bash scripts/freeze_requirements.sh    # on the demo laptop, after May 5 dry-run
+python scripts/build_submission_zip.py # produces outputs/ProjectPhase3_<UBid>.zip
+```
+
+UBid resolution order: `--ubid` CLI arg → `GSD_UBID` env var →
+`git config user.email` first segment (filtered for GitHub noreply) →
+fallback `unknown` (with warning).
+
+The zip **contains**: `app.py`, `pipeline/`, `perception/`, `eval/`,
+`data/`, `scripts/`, `requirements.txt`, `requirements.lock.txt`,
+`README.md`, `paper/main.pdf`, `outputs/slides.pptx`, `outputs/demo_video.mp4`
+(if present), the four paper plots, `outputs/phase3_results.json`,
+`outputs/ablations.json`, and a pre-ingested `chroma_db/`.
+
+**Excluded** (always): `.env` (NEVER — contains the GROQ_API_KEY secret),
+`__pycache__/`, `.git/`, `.planning/`, `outputs/eval_run_*.jsonl`,
+`outputs/streamlit_*.log`, `*.log`, `*.pyc`, `.DS_Store`, `.venv/`,
+`.pytest_cache/`, `*.egg-info/`, paper LaTeX build artefacts
+(`paper/main.aux` etc.).
+
+The build script fails fast with a clear missing-list if any REQUIRED
+artifact is absent; pass `--strict` to also gate every OPTIONAL artifact
+(used for the May 5 dry-run sanity pass).
 
 ## License + acknowledgements
 
