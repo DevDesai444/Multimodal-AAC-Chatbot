@@ -314,6 +314,68 @@ demo without breaking it.
 All 4 BON requirements pass quality bar; demo can show each one in the
 recorded video.
 
+### Plans (4 plans, 2 waves; written 2026-05-03 by /gsd-plan-phase 3)
+
+> Plan rationale. Per .planning/phases/03-bonus-features/03-CONTEXT.md
+> (locked decisions D-01..D-04 — "BON-04 ships structured-conflict UI ONLY,
+> NO whisper-tiny"; "BON-03 uses predefined static normalized regions, NO
+> third-party Streamlit components"; "BON-01 wraps existing chat_completion
+> via asyncio.to_thread + asyncio.wait_for, reuses LATENCY_GREEN_MS";
+> "BON-02 reuses MiniLM EMBEDDER, in-memory only, prune to N=10"). All
+> code lands ADDITIVELY on top of the demo-version anchor at commit c70d7c0.
+
+**Wave structure:** W1 (2 parallel — independent files) → W2 (2 parallel — perception + UI)
+
+- [ ] 03-01-PLAN.md — **Wave 1:** BON-01 latency-fallback. Wraps blocking
+  Groq call in asyncio.wait_for(timeout=LATENCY_GREEN_MS) over
+  asyncio.to_thread; on TimeoutError re-issues to llama-3.2-3b-instant;
+  inspector gains a yellow "fallback" chip when result['fallback'] is True.
+  Files: pipeline/llm_client.py, pipeline/types.py, pipeline/generation.py,
+  pipeline/orchestrator.py, app.py, tests/test_bon01_latency_fallback.py.
+  Closes BON-01.
+
+- [ ] 03-02-PLAN.md — **Wave 1:** BON-02 candidate-selection feedback.
+  Adds BON_FEEDBACK_ALPHA = 0.15 + BON_FEEDBACK_MAX_PAIRS = 10 to
+  pipeline/config.py; reranker gains optional session_preferred kwarg
+  computing alpha * max-cosine boost; orchestrator threads it through;
+  app.py captures (query_emb, response_emb) on accept (FIFO prune to 10);
+  Reset clears it. Files: pipeline/config.py, pipeline/reranker.py,
+  pipeline/orchestrator.py, app.py, tests/test_bon02_candidate_feedback.py.
+  Closes BON-02.
+
+- [ ] 03-03-PLAN.md — **Wave 2:** BON-03 gaze-based retrieval.
+  perception/gaze_classifier.py NEW (5 normalized regions in BUCKETS order,
+  GazeHoldDetector with 1.5 s hold gate); CueStream._live_loop emits
+  gaze_hit:<bucket> with refine_landmarks=True (iris 468, 473);
+  BucketPriors.gaze_bump (sets pi=2.0) + .gaze_decay_step (subtract 0.1
+  per respond, floor 1.0); orchestrator hard-decodes gaze_hit prefix;
+  app.py renders 5 region tiles + force-bucket sidebar dev panel under
+  ?debug=1. Depends on Wave 1 because pipeline/orchestrator.py is touched
+  in both waves. Files: perception/config.py, perception/gaze_classifier.py,
+  perception/mediapipe_pipeline.py, pipeline/bucket_priors.py,
+  pipeline/orchestrator.py, app.py, tests/test_gaze_classifier.py,
+  tests/test_bon03_gaze_priors.py. Closes BON-03.
+
+- [ ] 03-04-PLAN.md — **Wave 2:** BON-04 structured-conflict UI
+  (whisper-FREE fail-safe path only — see CONTEXT.md decisions block).
+  pipeline/conflict_resolver.py NEW (pure-stdlib detect_conflict +
+  prepend_clarification_candidate; CUE_POSITIVE = {thumbs_up, smile} /
+  CUE_NEGATIVE = {thumbs_down, head_shake, head_nod_neg}); orchestrator
+  gains user_spoken_intent kwarg + result['conflict_detected'] key;
+  app.py adds 'I said yes' / 'I said no' button pair next to cue badge
+  (FOLD pattern via _pending_user_spoken_intent), auto-clears spoken intent
+  after submit, and renders a yellow 'Did you mean…?' banner above the
+  3-candidate row when conflict_detected is True. Depends on Wave 1
+  because pipeline/orchestrator.py is touched in both waves. Files:
+  pipeline/conflict_resolver.py, pipeline/types.py, pipeline/orchestrator.py,
+  app.py, tests/test_bon04_conflict_resolver.py. Closes BON-04.
+
+**Closure criteria:** all 4 phase requirements (BON-01, BON-02, BON-03,
+BON-04) closed against the locked CONTEXT.md decisions; no whisper / ffmpeg
+/ sounddevice / pyaudio additions to requirements.txt; demo-version anchor
+c70d7c0 on `main` unmodified (additive code only); 13 hex-pin grep
+regression from Plan 02-05 still green; lazy-import discipline preserved.
+
 ---
 
 ## Phase 4: Evaluation Suite + NLI Faithfulness + Ablations
