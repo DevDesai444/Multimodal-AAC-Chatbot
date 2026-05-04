@@ -12,3 +12,18 @@ outputs/eval_run_*.jsonl
 *.egg-info/
 .DS_Store
 .streamlit/folder_history.json
+
+# Phase 5
+/paper/main.aux
+/paper/main.log
+/paper/main.out
+/paper/main.bbl
+/paper/main.blg
+/paper/main.toc
+/paper/main.pdf
+/paper/figures/
+/outputs/demo_video.mp4
+/outputs/slides.pptx
+/outputs/ProjectPhase3_*.zip
+/outputs/streamlit_*.log
+/requirements.lock.txt
