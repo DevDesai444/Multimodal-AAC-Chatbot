@@ -256,135 +256,204 @@ def test_orchestrator_threads_session_preferred_to_rerank(monkeypatch, tmp_path)
 
 # ---------------------------------------------------------------------------
 # Task 2 — app.py wiring
+#
+# These three tests exercise app.py functions (_on_accept, _reset_session)
+# that live downstream of `import app`. Importing `app` in the parent
+# pytest process pulls cv2 transitively (via app.py's camera-enumeration
+# probe at import time), which would poison sys.modules and break the
+# lazy-import discipline checks in test_camera_enum.py /
+# test_cuestream_*.py / test_orchestrator_arbitrary_slug.py.
+#
+# Mirroring the Plan 03-01 pattern (test_inspector_renders_fallback_chip_html),
+# the three behaviours are exercised inside ONE isolated subprocess so the
+# parent pytest process stays cv2-clean and the lazy-import discipline checks
+# in the rest of the suite remain green.
 # ---------------------------------------------------------------------------
-@pytest.fixture
-def _app_under_mock_streamlit(monkeypatch):
-    """Import `app` with a mocked streamlit so _on_accept / _reset_session can
-    be exercised without a real Streamlit runtime.
+def _run_app_subprocess(script: str, timeout: int = 90):
+    """Run `script` in a fresh Python process whose cwd is the project root.
 
-    Returns the imported app module. The module's `st.session_state` is a
-    real dict-like object so tests can read/write directly.
+    Returns the CompletedProcess so caller can assert on stdout / returncode.
     """
+    import subprocess
+    import sys as _sys
+    from pathlib import Path
+
+    project_root = Path(__file__).resolve().parent.parent
+    return subprocess.run(
+        [_sys.executable, "-c", script],
+        cwd=str(project_root),
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
+
+
+def test_app_on_accept_appends_to_session_preferred():
+    """First _on_accept call appends a single (q_emb, r_emb) numpy tuple to
+    st.session_state['session_preferred']."""
     pytest.importorskip("streamlit")
-    import importlib
-    import sys
+    script = r"""
+import numpy as np
+import app
+from pipeline import reranker
 
-    # Ensure a fresh import of app so the test owns its session_state.
-    if "app" in sys.modules:
-        del sys.modules["app"]
-    import app  # noqa: F401
+# Stub _embed_text so the subprocess never loads MiniLM.
+counter = {'n': 0}
+def fake_embed(text):
+    counter['n'] += 1
+    return np.array([float(counter['n'])], dtype=np.float32)
+reranker._embed_text = fake_embed
 
-    # Use a plain dict for session_state so tests can pre-populate keys.
-    class _DictSessionState(dict):
-        # Streamlit lets you do `st.session_state.foo` AND `st.session_state['foo']`
-        def __getattr__(self, k):
-            try:
-                return self[k]
-            except KeyError as exc:
-                raise AttributeError(k) from exc
+# Silence accept_feedback (would touch real BucketPriors); silence st.toast
+# and st.rerun (raise StreamlitAPIException outside a real runtime).
+app.accept_feedback = lambda slug, bucket: 1.0
+app.st.toast = lambda *a, **kw: None
+app.st.rerun = lambda: None
 
-        def __setattr__(self, k, v):
-            self[k] = v
+# Replace session_state with a dict so reads/writes don't hit the real
+# (uninitialised) Streamlit session_state proxy.
+class S(dict):
+    def __getattr__(self, k):
+        try:
+            return self[k]
+        except KeyError as e:
+            raise AttributeError(k) from e
+    def __setattr__(self, k, v):
+        self[k] = v
+state = S()
+app.st.session_state = state
 
-    fake_state = _DictSessionState()
-    monkeypatch.setattr(app.st, "session_state", fake_state)
+state['folder_slug'] = 'bon02-app-test'
+state['history'] = []
+state['_last_query'] = 'What about therapy this afternoon?'
+state['last_response'] = {'candidates': ['x', 'y', 'z'], 'evidence': []}
 
-    # Stub embedder so tests never load MiniLM.
-    from pipeline import reranker
-    counter = {"n": 0}
+app._on_accept(1, 'Therapy is at 4pm today.', top_bucket='daily_routine')
 
-    def fake_embed(text: str):
-        counter["n"] += 1
-        # Distinguishable per-call so tests can verify ordering if needed.
-        return np.array([float(counter["n"])], dtype=np.float32)
-
-    monkeypatch.setattr(reranker, "_embed_text", fake_embed)
-
-    # Silence accept_feedback (it would touch the real BucketPriors)
-    monkeypatch.setattr(app, "accept_feedback", lambda slug, bucket: 1.0)
-
-    # Silence st.rerun and st.toast (they raise StreamlitAPIException outside a runtime).
-    monkeypatch.setattr(app.st, "rerun", lambda: None)
-    monkeypatch.setattr(app.st, "toast", lambda *a, **kw: None)
-
-    return app
-
-
-def test_app_on_accept_appends_to_session_preferred(_app_under_mock_streamlit):
-    """First _on_accept call appends a single (q_emb, r_emb) tuple."""
-    app = _app_under_mock_streamlit
-    state = app.st.session_state
-
-    state["folder_slug"] = "bon02-app-test"
-    state["history"] = []
-    state["_last_query"] = "What about therapy this afternoon?"
-    state["last_response"] = {"candidates": ["x", "y", "z"], "evidence": []}
-    # session_preferred not set yet — the first accept must initialise it.
-
-    app._on_accept(1, "Therapy is at 4pm today.", top_bucket="daily_routine")
-
-    assert "session_preferred" in state
-    sp = state["session_preferred"]
-    assert isinstance(sp, list)
-    assert len(sp) == 1
-    q_emb, r_emb = sp[0]
-    # Both should be numpy arrays (whatever the stub returned).
-    assert isinstance(q_emb, np.ndarray)
-    assert isinstance(r_emb, np.ndarray)
+sp = state['session_preferred']
+assert isinstance(sp, list), f'sp type: {type(sp)}'
+assert len(sp) == 1, f'sp len: {len(sp)}'
+q_emb, r_emb = sp[0]
+assert isinstance(q_emb, np.ndarray), f'q_emb type: {type(q_emb)}'
+assert isinstance(r_emb, np.ndarray), f'r_emb type: {type(r_emb)}'
+print('OK')
+"""
+    result = _run_app_subprocess(script)
+    assert result.returncode == 0, (
+        f"subprocess failed: stdout={result.stdout!r} stderr={result.stderr!r}"
+    )
+    assert "OK" in result.stdout
 
 
-def test_session_preferred_prune_to_10(_app_under_mock_streamlit):
+def test_session_preferred_prune_to_10():
     """When session_preferred has 10 entries and an 11th accept fires, the
     oldest entry is dropped (FIFO prune to BON_FEEDBACK_MAX_PAIRS=10)."""
-    app = _app_under_mock_streamlit
-    state = app.st.session_state
+    pytest.importorskip("streamlit")
+    script = r"""
+import numpy as np
+import app
+from pipeline import reranker
+from pipeline.config import BON_FEEDBACK_MAX_PAIRS
 
-    state["folder_slug"] = "bon02-app-test"
-    state["history"] = []
-    state["_last_query"] = "another question?"
-    state["last_response"] = {"candidates": ["x", "y", "z"], "evidence": []}
+assert BON_FEEDBACK_MAX_PAIRS == 10, BON_FEEDBACK_MAX_PAIRS
 
-    # Pre-populate with 10 distinguishable entries (ascending so we can verify FIFO).
-    pre = [
-        (np.array([float(i)], dtype=np.float32),
-         np.array([float(100 + i)], dtype=np.float32))
-        for i in range(10)
-    ]
-    state["session_preferred"] = list(pre)
+counter = {'n': 100}
+def fake_embed(text):
+    counter['n'] += 1
+    return np.array([float(counter['n'])], dtype=np.float32)
+reranker._embed_text = fake_embed
 
-    # 11th accept
-    app._on_accept(2, "the new accepted response", top_bucket="family")
+app.accept_feedback = lambda slug, bucket: 1.0
+app.st.toast = lambda *a, **kw: None
+app.st.rerun = lambda: None
 
-    sp = state["session_preferred"]
-    assert len(sp) == 10  # bounded
-    # The OLDEST entry (originally index 0, q_emb=[0.0]) MUST be gone.
-    head_q = sp[0][0]
-    assert float(head_q[0]) != 0.0
-    # The newest entry must be at the tail.
-    tail_q = sp[-1][0]
-    # Stub assigns increasing floats; the new one is strictly greater than 9 (the highest pre-existing q_emb).
-    # The pre-populated entries used [0..9]; the stub increments per call so the new tail is >= 10.
-    # Note: q_emb here is from the stub (not the pre-populated [9.0]).
-    assert isinstance(tail_q, np.ndarray)
+class S(dict):
+    def __getattr__(self, k):
+        try: return self[k]
+        except KeyError as e: raise AttributeError(k) from e
+    def __setattr__(self, k, v):
+        self[k] = v
+state = S()
+app.st.session_state = state
+
+state['folder_slug'] = 'bon02-app-test'
+state['history'] = []
+state['_last_query'] = 'another question?'
+state['last_response'] = {'candidates': ['x','y','z'], 'evidence': []}
+
+# Pre-populate with 10 entries (q_emb = [0.0..9.0], distinguishable from stub output > 100).
+pre = [
+    (np.array([float(i)], dtype=np.float32),
+     np.array([float(50 + i)], dtype=np.float32))
+    for i in range(10)
+]
+state['session_preferred'] = list(pre)
+
+# 11th accept
+app._on_accept(2, 'the new accepted response', top_bucket='family')
+
+sp = state['session_preferred']
+assert len(sp) == 10, f'expected 10, got {len(sp)}'
+
+# The OLDEST entry (originally index 0, q_emb=[0.0]) MUST be gone.
+head_q = sp[0][0]
+assert float(head_q[0]) != 0.0, f'oldest entry not dropped; head_q={head_q}'
+
+# The newest tuple should be at index 9; q_emb from the stub (>100).
+tail_q, tail_r = sp[-1]
+assert isinstance(tail_q, np.ndarray)
+assert float(tail_q[0]) > 9.0, f'tail q_emb expected > 9 (stub > 100), got {tail_q}'
+
+# FIFO: the entry that was at original index 1 (q_emb=[1.0]) is now at index 0.
+assert float(sp[0][0][0]) == 1.0, f'after FIFO drop, sp[0] should be the original index-1 entry, got {sp[0][0]}'
+print('OK')
+"""
+    result = _run_app_subprocess(script)
+    assert result.returncode == 0, (
+        f"subprocess failed: stdout={result.stdout!r} stderr={result.stderr!r}"
+    )
+    assert "OK" in result.stdout
 
 
-def test_reset_session_clears_session_preferred(_app_under_mock_streamlit):
+def test_reset_session_clears_session_preferred():
     """_reset_session pops session_preferred so it doesn't leak across folder rebinds."""
-    app = _app_under_mock_streamlit
-    state = app.st.session_state
+    pytest.importorskip("streamlit")
+    script = r"""
+import numpy as np
+import app
 
-    state["session_preferred"] = [
-        (np.zeros(1, dtype=np.float32), np.zeros(1, dtype=np.float32)),
-        (np.ones(1, dtype=np.float32), np.ones(1, dtype=np.float32)),
-        (np.full(1, 2.0, dtype=np.float32), np.full(1, 2.0, dtype=np.float32)),
-    ]
-    state["history"] = [{"partner": "p", "aac": "a"}]
-    state["last_response"] = {"foo": "bar"}
-    state["last_cue_label"] = "thumbs_up"
-    state["last_cue_age_s"] = 1.0
-    state["_last_query"] = "stale query"
+class S(dict):
+    def __getattr__(self, k):
+        try: return self[k]
+        except KeyError as e: raise AttributeError(k) from e
+    def __setattr__(self, k, v):
+        self[k] = v
+state = S()
 
-    app._reset_session(state)
+state['session_preferred'] = [
+    (np.zeros(1, dtype=np.float32), np.zeros(1, dtype=np.float32)),
+    (np.ones(1, dtype=np.float32), np.ones(1, dtype=np.float32)),
+    (np.full(1, 2.0, dtype=np.float32), np.full(1, 2.0, dtype=np.float32)),
+]
+state['history'] = [{'partner': 'p', 'aac': 'a'}]
+state['last_response'] = {'foo': 'bar'}
+state['last_cue_label'] = 'thumbs_up'
+state['last_cue_age_s'] = 1.0
+state['_last_query'] = 'stale query'
 
-    # Either the key was popped, or it's set to None / empty list — but per the plan we pop it.
-    assert "session_preferred" not in state or not state.get("session_preferred")
+app._reset_session(state)
+
+leftover = state.get('session_preferred')
+assert 'session_preferred' not in state or not leftover, (
+    'session_preferred still present after reset: ' + repr(leftover)
+)
+# Sanity: the other reset-session keys also cleared.
+assert state['history'] == []
+assert state['last_response'] is None
+print('OK')
+"""
+    result = _run_app_subprocess(script)
+    assert result.returncode == 0, (
+        f"subprocess failed: stdout={result.stdout!r} stderr={result.stderr!r}"
+    )
+    assert "OK" in result.stdout

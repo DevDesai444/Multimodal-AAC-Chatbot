@@ -240,14 +240,17 @@ def _stub_orchestrator_inputs(monkeypatch):
         lambda persona, q, top_k=8, priors=None: fake_evidence,
     )
 
+    # Plan 03-02 BON-02 added a `session_preferred=None` kwarg to rerank().
+    # The stubs accept it as a no-op so this fixture stays compatible across
+    # Phase 3 plans.
     monkeypatch.setattr(
         reranker,
         "rerank",
-        lambda q, cands, top_n=3: (fake_evidence, False),
+        lambda q, cands, top_n=3, session_preferred=None: (fake_evidence, False),
     )
     monkeypatch.setattr(
         orchestrator, "rerank",
-        lambda q, cands, top_n=3: (fake_evidence, False),
+        lambda q, cands, top_n=3, session_preferred=None: (fake_evidence, False),
     )
 
 
