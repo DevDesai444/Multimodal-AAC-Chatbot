@@ -6,10 +6,10 @@ status: in_progress
 last_updated: "2026-05-03T00:00:00.000Z"
 progress:
   total_phases: 5
-  completed_phases: 2
+  completed_phases: 3
   total_plans: 15
-  completed_plans: 11
-  percent: 40
+  completed_plans: 15
+  percent: 60
 ---
 
 # Project State
@@ -33,7 +33,7 @@ progress:
 |-------|--------------------------------|-------------|-------------------------------------------------------------------------------------|
 | P1    | Pipeline Core                  | complete    | 5 plans, 17 commits, 16/16 reqs closed; smoke 6 passed / 3 skipped (network) in 22s |
 | P2    | Multimodal + Streamlit Demo    | **8/10 plans shipped on `main` (post-pivot)** 2026-05-02 | Waves 1-3 executed in this session: 02-02 (data fixtures per-folder), 02-03 (cue_resolver DEFAULT_CUE_CALIBRATION + per-cue merge), 02-04 (bucket_classifier Groq one-shot), 02-05 (4 chunkers + pypdf/python-docx pins), 02-06 (pipeline/ingest.py orchestration + .aac_index.json cache), 02-07 (data_loader/retrieval/orchestrator rebind + folder registry — closes BLOCKER 1 + BLOCKER 2 from plan-checker), 02-08 (CueStream is_healthy + camera_index kwarg + perception/camera_enum.py for macOS FaceTime preference), 02-09 (app.py rewrite 736→1135 lines: folder picker + hero header + camera selectbox + ↻ Restart stream + ingest progress + first-run picker-only screen + 3 FOLD shadow keys + register_folder seeded on bind AND boot). Final pytest sweep: **185 passed, 3 skipped**. Headless boot smoke green (health=ok in 10s; 0 StreamlitAPIException; 0 traceback). Lazy-import discipline preserved. 13 hex-pin grep regression from Plan 02-05 still green. Zero third-party Streamlit components. **DEFERRED**: Plan 02-01 (Wave 0 protobuf/cv2/mediapipe pin — `import cv2` already works locally; user owns pre-demo verification) and Plan 02-10 (Wave 4 May 5 manual dry-run gate — extends original deferred Plan 02-05 Task 3 walkthrough with picker/camera/ingest items). |
-| P3    | Bonus Features                 | not started |                                                                                     |
+| P3    | Bonus Features                 | **complete 2026-05-03** | All 4 BONUS plans (BON-01..04) shipped on `main`. 22 BON-04 + 18 BON-03 + 11 BON-02 + 10 BON-01 = 61 BONUS tests, all green; 250-test offline sweep clean. Demo-version anchor c70d7c0 unchanged. requirements.txt unchanged across all 4 plans (no whisper / ffmpeg / sounddevice / pyaudio additions per CONTEXT.md BON-04 D-decision). Lazy-import discipline preserved. 22 hex-pin grep regression all green (13 baseline + 1 BON-01 + 2 BON-02 + 3 BON-03 + 3 BON-04 amber palette). Headless boot smoke green (port 8515; /_stcore/health = ok in 12s). Per-plan SUMMARYs at .planning/phases/03-bonus-features/03-0{1,2,3,4}-SUMMARY.md.|
 | P4    | Evaluation + Ablations         | not started |                                                                                     |
 | P5    | Paper + Video + Submission     | not started |                                                                                     |
 

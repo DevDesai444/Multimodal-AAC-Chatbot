@@ -326,24 +326,24 @@ recorded video.
 
 **Wave structure:** W1 (2 parallel — independent files) → W2 (2 parallel — perception + UI)
 
-- [ ] 03-01-PLAN.md — **Wave 1:** BON-01 latency-fallback. Wraps blocking
+- [x] 03-01-PLAN.md — **Wave 1:** BON-01 latency-fallback. Wraps blocking
   Groq call in asyncio.wait_for(timeout=LATENCY_GREEN_MS) over
   asyncio.to_thread; on TimeoutError re-issues to llama-3.2-3b-instant;
   inspector gains a yellow "fallback" chip when result['fallback'] is True.
   Files: pipeline/llm_client.py, pipeline/types.py, pipeline/generation.py,
   pipeline/orchestrator.py, app.py, tests/test_bon01_latency_fallback.py.
-  Closes BON-01.
+  Closes BON-01. **CLOSED 2026-05-03** — see 03-01-SUMMARY.md.
 
-- [ ] 03-02-PLAN.md — **Wave 1:** BON-02 candidate-selection feedback.
+- [x] 03-02-PLAN.md — **Wave 1:** BON-02 candidate-selection feedback.
   Adds BON_FEEDBACK_ALPHA = 0.15 + BON_FEEDBACK_MAX_PAIRS = 10 to
   pipeline/config.py; reranker gains optional session_preferred kwarg
   computing alpha * max-cosine boost; orchestrator threads it through;
   app.py captures (query_emb, response_emb) on accept (FIFO prune to 10);
   Reset clears it. Files: pipeline/config.py, pipeline/reranker.py,
   pipeline/orchestrator.py, app.py, tests/test_bon02_candidate_feedback.py.
-  Closes BON-02.
+  Closes BON-02. **CLOSED 2026-05-03** — see 03-02-SUMMARY.md.
 
-- [ ] 03-03-PLAN.md — **Wave 2:** BON-03 gaze-based retrieval.
+- [x] 03-03-PLAN.md — **Wave 2:** BON-03 gaze-based retrieval.
   perception/gaze_classifier.py NEW (5 normalized regions in BUCKETS order,
   GazeHoldDetector with 1.5 s hold gate); CueStream._live_loop emits
   gaze_hit:<bucket> with refine_landmarks=True (iris 468, 473);
@@ -354,9 +354,10 @@ recorded video.
   in both waves. Files: perception/config.py, perception/gaze_classifier.py,
   perception/mediapipe_pipeline.py, pipeline/bucket_priors.py,
   pipeline/orchestrator.py, app.py, tests/test_gaze_classifier.py,
-  tests/test_bon03_gaze_priors.py. Closes BON-03.
+  tests/test_bon03_gaze_priors.py. Closes BON-03. **CLOSED 2026-05-03** —
+  see 03-03-SUMMARY.md.
 
-- [ ] 03-04-PLAN.md — **Wave 2:** BON-04 structured-conflict UI
+- [x] 03-04-PLAN.md — **Wave 2:** BON-04 structured-conflict UI
   (whisper-FREE fail-safe path only — see CONTEXT.md decisions block).
   pipeline/conflict_resolver.py NEW (pure-stdlib detect_conflict +
   prepend_clarification_candidate; CUE_POSITIVE = {thumbs_up, smile} /
@@ -369,6 +370,7 @@ recorded video.
   because pipeline/orchestrator.py is touched in both waves. Files:
   pipeline/conflict_resolver.py, pipeline/types.py, pipeline/orchestrator.py,
   app.py, tests/test_bon04_conflict_resolver.py. Closes BON-04.
+  **CLOSED 2026-05-03** — see 03-04-SUMMARY.md. **Closes Phase 3 in entirety.**
 
 **Closure criteria:** all 4 phase requirements (BON-01, BON-02, BON-03,
 BON-04) closed against the locked CONTEXT.md decisions; no whisper / ffmpeg
