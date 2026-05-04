@@ -1,6 +1,60 @@
 \section{Introduction}
-% TODO 05-03: this section is drafted in plan 05-03.
-% Cover: AAC problem framing, training-free constraint, folder-driven
-% product surface, contributions list (5-bucket retrieval, NLI gate,
-% multimodal cue fusion, BON-01..04).
-Placeholder.
+\label{sec:intro}
+
+Augmentative and Alternative Communication (AAC) systems serve people who
+cannot speak fluently in their own voice --- including users with
+amyotrophic lateral sclerosis (ALS), cerebral palsy, and autism spectrum
+conditions --- by composing utterances from buttons, predictive boards, or
+generic large language models (LLMs). The dominant failure mode is
+\emph{voice loss}: the same generic LLM that helps Alex talk to her partner
+also makes Alex sound like Maria, like Jamie, or like every other user of
+the same model. Personalising the voice through fine-tuning is unavailable
+in this work; we operate under a strict \emph{training-free} constraint and
+must instead recover personal voice through runtime evidence injection.
+The system must also stay within a 6-second end-to-end latency budget and
+run live on a presenter's laptop with a webcam, not in a notebook
+\cite{desai2026milestone2}.
+
+Phase 3 closes five concrete weaknesses that the Milestone 2 baseline
+\cite{desai2026milestone2} documented numerically. \textbf{(U1)} The
+TF-IDF anchor-keyword intent router missed 27\% of open-domain queries; we
+replace it with a zero-shot chain-of-thought LLM router served by Groq
+\cite{groq2024llama}. \textbf{(U2)} Sparse TF-IDF retrieval at P@3 of 28.9\%
+is replaced by dense MiniLM-class embeddings
+\cite{reimers2019sentencebert,wang2020minilm} stored in ChromaDB.
+\textbf{(U3)} The cross-encoder reranker
+(\texttt{ms-marco-MiniLM-L-6-v2}) lifts top-3 selection beyond the 5-bucket
+prior. \textbf{(U4)} Simulated cue logs are replaced by a live MediaPipe
+\cite{lugaresi2019mediapipe} pipeline streaming hand, face, and iris
+landmarks from the webcam. \textbf{(U5)} The entity-overlap faithfulness
+proxy (44.1\%) which penalised paraphrase and sarcasm is replaced by a
+DeBERTaV3 NLI scorer \cite{he2021deberta} reporting entailment-or-neutral
+fraction plus an explicit hallucination rate.
+
+On top of those upgrades we ship four BONUS features. \textbf{BON-01} is a
+latency-tier-2 fallback: if the primary Groq call exceeds 6\,s, the
+orchestrator transparently re-issues to \texttt{llama-3.2-3b-instant} and a
+yellow chip surfaces in the inspector. \textbf{BON-02} is a
+candidate-selection feedback loop that embeds accepted query/response
+pairs into a per-session preference store and adds a small cosine boost
+(\(\alpha = 0.15\)) to the cross-encoder rerank score. \textbf{BON-03} is
+gaze-based bucket activation: a 1.5-second sustained iris hold on one of
+five UI strips snaps the corresponding bucket prior to 2.0 with per-call
+decay. \textbf{BON-04} is a whisper-free structured-conflict resolver
+that surfaces a single ``Did you mean$\ldots$?'' clarification candidate
+when the user's button-pair spoken intent disagrees with the active fresh
+cue.
+
+Our contributions are: (i) a training-free agentic AAC pipeline that
+preserves the Milestone 2 cognitive shape (3-class intent $\to$ 5-bucket
+retrieval $\to$ rerank $\to$ generation $\to$ NLI faithfulness gate) while
+swapping every weak component for a stronger drop-in; (ii) a live
+multimodal cue layer fused into the orchestrator without microphones,
+fine-tuning, or cloud perception; and (iii) four BONUS upgrades that
+remain additive over the same demo-version anchor commit. Section
+\ref{sec:related} surveys related work, Section \ref{sec:dataarch}
+describes the data and system architecture, Section \ref{sec:experiments}
+reports headline results, Section \ref{sec:ablations} ablates components,
+Section \ref{sec:errors} performs error analysis, and Sections
+\ref{sec:limitations} and \ref{sec:conclusion} discuss limitations and
+future work.

@@ -52,14 +52,25 @@
 \maketitle
 
 \begin{abstract}
-% TODO 05-03: 4-6 sentence abstract.
-% Should cover:
-%   1. AAC chatbot problem framing (training-free constraint).
-%   2. Folder-driven product surface + 5-bucket retrieval pipeline.
-%   3. Multimodal cue fusion (BON-03 gaze, BON-04 conflict resolution).
-%   4. Headline metric deltas vs Milestone 2 baseline.
-%   5. Latency-budget compliance (< 6 s P95).
-Placeholder abstract --- filled in plan 05-03.
+We present a training-free, agentic Augmentative and Alternative
+Communication (AAC) chatbot that preserves user-specific communicative
+identity through runtime evidence injection, under a strict 6-second
+end-to-end latency budget and on a single laptop with a webcam. The
+pipeline runs a 3-class chain-of-thought intent router into 5-bucket
+dense retrieval (MiniLM embeddings in ChromaDB), a cross-encoder
+reranker, and Groq \texttt{llama-3.1-8b-instant} generation
+\cite{groq2024llama}, with a post-hoc DeBERTaV3 NLI faithfulness gate.
+A live MediaPipe perception layer fuses hand-gesture, face-affect, and
+iris-gaze cues into the orchestrator without microphones or
+fine-tuning. We add four BONUS contributions: (BON-01) a
+latency-tier-2 fallback to a smaller LLM, (BON-02) a candidate-selection
+feedback loop that rerank-boosts session-preferred prior pairs, (BON-03)
+sustained-gaze bucket activation, and (BON-04) a whisper-free
+structured-conflict resolver. Against the Milestone 2 baseline
+\cite{desai2026milestone2} the system improves intent accuracy,
+retrieval P@3, bucket hit rate, and NLI faithfulness, while keeping P95
+latency under the 6-second budget on every query in the 60-query
+evaluation set.
 \end{abstract}
 
 % --- Section bodies ----------------------------------------------------

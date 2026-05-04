@@ -1,5 +1,46 @@
 \section{Related Work}
-% TODO 05-03: this section is drafted in plan 05-03.
-% Cover: prior AAC NLP systems, retrieval-augmented generation,
-% multimodal cue integration, faithfulness via NLI entailment.
-Placeholder.
+\label{sec:related}
+
+\paragraph{Retrieval-augmented generation.} Sentence-level dense retrieval
+with frozen Siamese encoders \cite{reimers2019sentencebert} has become the
+standard backbone for personalised QA and dialogue grounding, and
+distilled MiniLM-class encoders \cite{wang2020minilm} provide CPU-friendly
+inference suitable for a laptop demo. We use the same family for both the
+embedding side (\texttt{all-MiniLM-L6-v2}) and the cross-encoder rerank
+side (\texttt{ms-marco-MiniLM-L-6-v2}); rerank-with-BERT-as-classifier was
+established by \cite{nogueira2019passage}. Unlike most production RAG
+stacks, our retrieval index is partitioned into five disjoint semantic
+buckets (family, medical, daily routine, preferences, social), each with
+an independent prior that is reweighted online from the user's
+accept/reject signal --- a structure inherited from the Milestone 2
+baseline \cite{desai2026milestone2}.
+
+\paragraph{Multimodal cue fusion.} MediaPipe \cite{lugaresi2019mediapipe}
+ships modular hand, face mesh, and iris pipelines that compose into the
+live cue layer at the heart of this system. Hand-landmark gestures
+(thumbs up/down) supply a coarse positive/negative valence signal;
+face-mesh refinement enables iris tracking, which we use for gaze-based
+bucket activation (BON-03). Conventional AAC systems fuse cues via
+hand-tuned heuristics over discrete switches; our cue layer instead emits
+typed events (\texttt{thumbs\_up}, \texttt{head\_shake},
+\texttt{gaze\_hit:medical}, $\ldots$) onto a single producer queue with a
+2-second freshness window, and downstream stages consume the most
+recent fresh event without any cue-specific code.
+
+\paragraph{Faithfulness scoring with NLI.} Hallucination detection in
+LLM-grounded responses has converged on entailment scoring with a
+discriminative cross-encoder, with DeBERTaV3
+\cite{he2021deberta} and its NLI fine-tunes among the strongest small
+backbones. We use the
+\texttt{cross-encoder/nli-deberta-v3-small} checkpoint as a post-hoc gate
+that classifies each generated response against its top-3 retrieved
+evidence pieces, returning \(P_\text{entail}+P_\text{neutral}\) as the
+faithfulness scalar and the contradiction rate as a complementary
+hallucination metric. Unlike the entity-overlap proxy used by the
+Milestone 2 baseline \cite{desai2026milestone2}, NLI scores correctly
+reward paraphrase and sarcasm rather than penalising them. To the
+authors' knowledge this is the first integration of dense bucket-aware
+retrieval, cross-encoder rerank, NLI faithfulness scoring, and live
+MediaPipe cue fusion in a training-free, single-laptop, single-day-built
+AAC system grounded in BGE \cite{bge2023embedding}-class embedding
+ablations.

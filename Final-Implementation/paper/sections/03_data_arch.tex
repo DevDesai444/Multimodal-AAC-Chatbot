@@ -1,6 +1,82 @@
 \section{Data and System Architecture}
-% TODO 05-03: this section is drafted in plan 05-03.
-% Cover: folder-driven ingest, 3 fixture personas, 5-bucket schema,
-% pipeline stages (intent -> retrieval -> rerank -> compose -> NLI),
-% architecture_diagram.png Figure 1 (with BON-01..04 overlays).
-Placeholder.
+\label{sec:dataarch}
+
+\subsection{Data}
+\label{sec:data}
+
+The shipped product surface is \emph{folder-driven}: the end-user names a
+local folder after themselves and points the application at it. The app
+indexes every supported file in the folder (PDF, JSON, plaintext,
+markdown) into a per-folder ChromaDB collection at runtime, treats the
+folder name as the persona identifier, and uses the indexed documents as
+retrieval evidence alongside the multimodal cue layer. This is the
+post-pivot product surface (2026-05-02) that supersedes any roster of
+hardcoded persona names.
+
+For evaluation reproducibility we carry the Milestone 2
+\cite{desai2026milestone2} corpus forward as three canonical fixture
+folders: \textbf{Alex Carter} (ALS, age 34, dark sarcastic register),
+\textbf{Maria Santos} (cerebral palsy, age 28, warm register), and
+\textbf{Jamie Park} (autism spectrum, age 19, minimally verbal precise
+register). Each fixture folder contains a profile JSON with a per-user
+\texttt{cue\_calibration} block, 25 memory documents distributed evenly
+across five semantic buckets (family, medical, daily\_routine,
+preferences, social), and 20 labelled evaluation queries. The full eval
+set is therefore 75 documents and 60 queries with gold labels for intent
+class (personal / contextual / open-domain) and for personal-bucket
+queries the gold bucket. Documents and queries are synthetic,
+LLM-generated and manually reviewed; no real AAC user data is involved
+and no IRB review was sought because no human subjects were recruited.
+
+\subsection{System Architecture}
+\label{sec:arch}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/architecture_diagram}
+  \caption{Phase 3 system architecture. The 3-class LLM intent router
+  (U1) feeds 5-bucket dense retrieval (U2), whose top-K candidates are
+  reranked by a cross-encoder (U3). The live MediaPipe pipeline (U4)
+  emits typed cue events onto a freshness-windowed queue. The prompt
+  composer concatenates system identity, retrieved evidence, dialogue
+  history, and resolved cue constraint; the Groq LLM
+  \cite{groq2024llama} generates three candidates with the BON-01
+  latency-tier-2 fallback armed. A post-hoc NLI scorer (U5) computes
+  faithfulness. BON-02 boosts rerank with session-preferred prior
+  pairs; BON-03 snaps a bucket prior on sustained gaze hits; BON-04
+  prepends a clarification candidate when the user's spoken intent
+  contradicts the active cue.}
+  \label{fig:arch}
+\end{figure}
+
+The agentic pipeline shown in Figure~\ref{fig:arch} runs seven stages
+end-to-end. \textbf{(1) Intent.} The LLM router classifies the partner
+utterance into \texttt{personal}, \texttt{contextual}, or
+\texttt{open\_domain} via a chain-of-thought prompt; on JSON parse error
+or timeout, the Milestone 2 TF-IDF anchor router serves as a
+hot-swappable fallback. \textbf{(2) Retrieval.} For personal intent we
+hit all five bucket collections in ChromaDB with top-K=5 each, scored by
+cosine similarity over MiniLM embeddings
+\cite{reimers2019sentencebert,wang2020minilm}; bucket priors act as a
+soft additive prior. \textbf{(3) Rerank.} The pooled candidate set passes
+through the cross-encoder reranker
+\cite{nogueira2019passage} (\texttt{ms-marco-MiniLM-L-6-v2}); BON-02
+adds a per-session cosine boost. \textbf{(4) Bucket prior update.} On
+the next user accept/reject the bucket prior moves by $\pm 0.05$/$+0.1$;
+on a fresh \texttt{gaze\_hit:<bucket>} cue, BON-03 instead snaps the
+prior to 2.0. \textbf{(5) Compose.} The prompt composer assembles a
+system-identity block, the top-3 reranked evidence, a short dialogue
+window, and a cue-constraint clause. \textbf{(6) Generate.} Groq
+\texttt{llama-3.1-8b-instant} \cite{groq2024llama} returns three
+candidate responses at $T=0.4$, max 120 tokens; if the call exceeds
+6\,s, the orchestrator fails over to \texttt{llama-3.2-3b-instant}.
+\textbf{(7) Conflict resolve.} BON-04 inspects the most recent fresh
+cue against the user's button-pair spoken intent and, on disagreement,
+prepends a single ``Did you mean$\ldots$?'' candidate. The MediaPipe
+perception layer \cite{lugaresi2019mediapipe} runs a parallel
+producer-consumer loop, refining iris landmarks
+(\texttt{refine\_landmarks=True}) for the gaze hit detector and emitting
+hand-gesture and face-affect cues onto the same shared queue. Cues
+older than 2 seconds are treated as neutral; this freshness window is
+the only point of explicit time coupling between the perception layer
+and the agentic pipeline.
