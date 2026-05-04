@@ -28,6 +28,7 @@ import os
 import platform
 import re
 import subprocess
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
@@ -50,9 +51,13 @@ from perception.config import BON03_GAZE_REGIONS  # PLAN 03-03 — gaze region r
 
 _logger = logging.getLogger("app")
 
-# Fragment refresh cadence for the live preview. 5 FPS is enough to feel
-# continuous in Streamlit without rerunning the whole app at webcam cadence.
-_PREVIEW_REFRESH_S = 0.2
+# Fragment refresh cadence for the live preview. Producer thread runs at
+# perception.config.FRAME_HZ = 10 Hz; polling faster just re-encodes the
+# same frame and saturates the websocket → flicker. 10 Hz matches the
+# producer rate and is the practical ceiling for Streamlit's polling-based
+# image streaming. The <img>↔<div> type-swap that caused the original
+# flicker is fixed in _render_webcam_tile (LIVE branch always paints an <img>).
+_PREVIEW_REFRESH_S = 0.1
 
 # ---------- page config (must run before any st.* widget call) ----------
 st.set_page_config(page_title="Multimodal AAC Demo", layout="wide")
@@ -107,6 +112,13 @@ _CSS = """
   border-radius: 8px;
   background: #F5F7FA;
   padding: 8px;
+}
+/* Anti-flicker: pin the SIMULATED-mode placeholder div height so the
+   surrounding column doesn't reflow on fragment ticks. LIVE mode
+   renders an inline base64 <img> with explicit width+height attrs,
+   so it doesn't need a CSS floor. */
+.webcam-frame {
+  min-height: 240px;
 }
 /* Persona-switch caption */
 .persona-caption {
@@ -275,6 +287,24 @@ _PREFER_CAM_RE = re.compile(r"FaceTime|Built[-_ ]?in|Internal", re.IGNORECASE)
 _BUILTIN_ONLY = os.environ.get("AAC_ALLOW_EXTERNAL_CAMERAS", "").strip().lower() not in ("1", "true", "yes")
 
 
+def _enumerate_cameras_cached() -> list[dict]:
+    """Session-cached wrapper over _enumerate_cameras.
+
+    Probing cv2.VideoCapture(i) for i in 0..3 prints `OpenCV: out device of
+    bound (0-0): N` to stderr for each non-existent index. Without caching,
+    that spam happens on every Streamlit rerun (boot guard + camera
+    selectbox render = 2× per rerun). Cache once per session — physical
+    camera attach/detach is rare during a demo; users can refresh the page
+    if cameras change.
+    """
+    cached = st.session_state.get("_cached_cameras_list")
+    if cached is not None:
+        return cached
+    result = _enumerate_cameras()
+    st.session_state["_cached_cameras_list"] = result
+    return result
+
+
 def _enumerate_cameras() -> list[dict]:
     """Probe cv2.VideoCapture(i) for i in [0..3]; return [{index, name}].
 
@@ -288,7 +318,13 @@ def _enumerate_cameras() -> list[dict]:
         import cv2  # local import — never load at app boot
     except ImportError:
         return detected
-    for i in range(4):
+    # Hard-pinned to the built-in MacBook camera at index 0.
+    # No retry loop across indices 1/2/3 — those probes spam the terminal
+    # with "OpenCV: out device of bound" lines and are never the device we
+    # want (iPhone Continuity Camera / Desk View / USB webcams). Override
+    # only via AAC_ALLOW_EXTERNAL_CAMERAS=1 (handled at the bottom).
+    probe_range = range(4) if not _BUILTIN_ONLY else range(1)
+    for i in probe_range:
         cap = None
         try:
             cap = cv2.VideoCapture(i)
@@ -309,14 +345,15 @@ def _enumerate_cameras() -> list[dict]:
     # Sort: FaceTime / Built-in / Internal first, then by index ascending
     detected.sort(key=lambda d: (0 if _PREFER_CAM_RE.search(d["name"]) else 1, d["index"]))
     # Built-in-only filter (default ON; set AAC_ALLOW_EXTERNAL_CAMERAS=1 to disable).
-    # Excludes iPhone Continuity Camera / Desk View / USB webcams.
+    # With BUILTIN_ONLY we already only probed index 0, so this filter is
+    # a tautology — kept for symmetry with the override path.
     if _BUILTIN_ONLY:
         builtin = [d for d in detected if _PREFER_CAM_RE.search(d["name"])]
         if builtin:
             return builtin
-        # No name-recognizable built-in found (e.g. running on Linux/Windows
-        # where friendly names couldn't be extracted). Fall through to all
-        # detected cameras so the dropdown isn't empty.
+        # Friendly-name extraction failed (e.g. system_profiler timeout) but
+        # cv2 opened index 0 — return it anyway so the demo isn't blocked.
+        return detected
     return detected
 
 
@@ -412,6 +449,22 @@ for _k, _v in _DEFAULTS.items():
 # Seed st.session_state["camera_index"] from history on first load so the
 # selectbox / number_input has the correct default.
 st.session_state.setdefault("camera_index", _get_history_camera_index())
+
+# Hard guarantee: never bind to the iPhone Continuity Camera, Desk View, or
+# any USB camera. Re-enumerate built-in cameras once per session and snap
+# camera_index to the first FaceTime / Built-in / Internal device whenever
+# the persisted index doesn't match a built-in (e.g. iPhone was paired in a
+# prior session, then unplugged; or the index reordered when iPhone reconnected).
+# Set AAC_ALLOW_EXTERNAL_CAMERAS=1 to bypass.
+if _BUILTIN_ONLY and not st.session_state.get("_camera_index_validated"):
+    _builtin_cams = _enumerate_cameras_cached()
+    _builtin_indexes = [d["index"] for d in _builtin_cams]
+    _current_idx = int(st.session_state.get("camera_index", 0))
+    if _builtin_indexes and _current_idx not in _builtin_indexes:
+        _new_idx = _builtin_indexes[0]
+        st.session_state["camera_index"] = _new_idx
+        _set_history_camera_index(_new_idx)
+    st.session_state["_camera_index_validated"] = True
 
 # D-05 / D-06 / D-22 auto-restore last-opened folder on launch + seed the
 # pipeline.data_loader registry so EVERY recent folder resolves without
@@ -657,9 +710,33 @@ def _render_hero_header() -> None:
     )
 
 
-@st.fragment(run_every=_PREVIEW_REFRESH_S)
+@st.fragment
 def _render_live_preview_fragment() -> None:
-    """Continuously refresh only the live preview and cue badge."""
+    """Continuously refresh only the live preview and cue badge.
+
+    Bug fix (webcam-blank-cues-stuck, 2026-05-04): the previous version
+    used `@st.fragment(run_every=_PREVIEW_REFRESH_S)` which did NOT
+    reliably re-render on Streamlit 1.53.1. The page painted once, saw
+    `_latest_frame_rgb=None` (producer thread had not captured a frame
+    yet), and stayed on the "Starting webcam..." placeholder forever.
+    Same one-shot read explained the stuck cue badge.
+
+    The fix is the canonical Streamlit live-video pattern: a fragment
+    WITHOUT `run_every`, containing an internal `while True:` loop that
+    polls the CueStream every _PREVIEW_REFRESH_S seconds and rewrites
+    `st.empty()` placeholders in-place. The loop is isolated to this
+    fragment, so widgets outside (Restart stream, camera selectbox, mode
+    toggle, partner-input form, "I said yes"/"I said no" buttons) stay
+    fully responsive. `time.sleep` releases the GIL so the WebSocket
+    worker can flush placeholder updates to the browser.
+
+    Hard rules preserved:
+      - No third-party components (no streamlit-autorefresh).
+      - Camera-index UI selector and Restart-stream button untouched.
+      - Buttons "I said yes" / "I said no" rendered OUTSIDE this
+        fragment (in _render_left) so their st.rerun() does not
+        interfere with the loop.
+    """
     folder_slug: str = st.session_state["folder_slug"]
     camera_index = int(st.session_state["camera_index"])
 
@@ -668,8 +745,23 @@ def _render_live_preview_fragment() -> None:
     cs = _cue_stream(folder_slug, st.session_state["cue_mode"], camera_index)
     frame_slot = st.empty()
     cue_slot = st.empty()
-    _render_webcam_tile(cs, frame_slot, cue_slot)
 
+    # First-tick warm-up: producer thread takes ~100 ms to populate
+    # _latest_frame_rgb after start(). Do up to 5 quick polls (≤500 ms
+    # total) so the very first paint shows a real frame instead of the
+    # "Starting webcam..." placeholder. Subsequent ticks of the main
+    # loop poll at _PREVIEW_REFRESH_S cadence (10 Hz).
+    if cs is not None and cs.mode == "LIVE":
+        for _ in range(5):
+            if cs.latest_frame_data_uri() is not None:
+                break
+            time.sleep(0.1)
+
+    # Stall warning + LIVE-unavailable banner are paint-once below the
+    # placeholders. They are read from session_state / cs.is_healthy()
+    # at fragment-entry time; transient unhealthiness during the live
+    # loop does not re-trigger them, which matches the previous build's
+    # behaviour (the "Restart stream" button is the recovery path).
     if cs is not None and st.session_state["cue_mode"] == "Live MediaPipe":
         if not cs.is_healthy():
             st.warning("Live stream stalled — click ↻ Restart stream.")
@@ -681,6 +773,14 @@ def _render_live_preview_fragment() -> None:
             f"Live MediaPipe is unavailable on this machine ({short}). "
             "Falling back to Simulated cue log mode."
         )
+
+    # Continuous repaint loop. Each iteration re-reads the latest frame
+    # + cue and rewrites the two placeholders. The loop exits naturally
+    # when Streamlit tears the fragment down on a script rerun (camera
+    # change, Restart stream, mode toggle, etc.).
+    while True:
+        _render_webcam_tile(cs, frame_slot, cue_slot)
+        time.sleep(_PREVIEW_REFRESH_S)
 
 
 # ---------- left column: hero header, webcam, camera selectbox, cue badge, mode, reset ----------
@@ -701,6 +801,40 @@ def _render_left(left) -> None:
             reset_priors(folder_slug)
             _reset_session(st.session_state)
         st.session_state["_active_folder_slug"] = folder_slug
+
+        # ---------- BON-04 'I said yes' / 'I said no' button pair ----------
+        # Whisper-FREE structured-conflict UI fail-safe (per CONTEXT.md BON-04
+        # D-decision: ship structured UI ONLY, no microphone / openai-whisper).
+        # The user marks their spoken intent via the button pair; on the next
+        # submit, pipeline.conflict_resolver.detect_conflict checks the spoken
+        # intent against the active cue and (on disagreement) flags
+        # conflict_detected=True, prepending a 'Did you mean…?' candidate.
+        # FOLD pattern: writes _pending_user_spoken_intent + reruns; the FOLD
+        # at the top of this file lands the value in user_spoken_intent before
+        # any widget renders on the next pass. _on_submit clears the key after
+        # respond() so it never leaks across turns.
+        #
+        # NOTE (webcam-blank-cues-stuck fix, 2026-05-04): MOVED here from
+        # inside _render_webcam_tile so the buttons live in the main script
+        # body, OUTSIDE the live-preview fragment. Their st.rerun() now
+        # cleanly reruns the whole left column (which tears down + restarts
+        # the fragment) instead of fighting the fragment's internal loop.
+        _spoken_cols = st.columns(2, gap="small")
+        with _spoken_cols[0]:
+            if st.button("I said yes", key="spoken_yes_btn"):
+                st.session_state["_pending_user_spoken_intent"] = "yes"
+                st.toast("Marked: I said yes", icon="🗣")
+                st.rerun()
+        with _spoken_cols[1]:
+            if st.button("I said no", key="spoken_no_btn"):
+                st.session_state["_pending_user_spoken_intent"] = "no"
+                st.toast("Marked: I said no", icon="🗣")
+                st.rerun()
+        # Visual indicator: show the currently armed spoken intent (auto-cleared
+        # after each submit so this caption disappears on the next rerun).
+        _armed = st.session_state.get("user_spoken_intent")
+        if _armed in ("yes", "no"):
+            st.caption(f"🗣 Armed for next submit: '{_armed}' (auto-clears after submit)")
 
         _render_live_preview_fragment()
 
@@ -725,7 +859,7 @@ def _render_left(left) -> None:
 
         if st.session_state["cue_mode"] == "Live MediaPipe":
             camera_index = int(st.session_state["camera_index"])
-            cams = _enumerate_cameras()
+            cams = _enumerate_cameras_cached()
             if cams:
                 labels = [f"{c['name']} (index {c['index']})" for c in cams]
                 indexes = [c["index"] for c in cams]
@@ -832,21 +966,41 @@ def _render_webcam_tile(cs: Optional[CueStream], frame_slot, cue_slot) -> None:
         4. emit the badge.
     """
     # Frame
+    # LIVE-mode rendering uses an inline base64 JPEG data URI inside a
+    # markdown <img> tag instead of st.image(ndarray). This bypasses
+    # Streamlit's MemoryMediaFileStorage entirely — at 10 Hz, st.image
+    # otherwise generates a fresh media file ID per tick which gets evicted
+    # before the browser fetches it, surfacing as a broken-image "?" icon
+    # in the UI (and MediaFileStorageError tracebacks in the terminal).
+    # Caching the last good data URI in session_state lets us repaint the
+    # previous frame whenever latest_frame_data_uri() momentarily returns
+    # None, so the <img> never swaps to a placeholder div.
     if cs is not None and cs.mode == "LIVE":
-        frame = cs.latest_frame_rgb()
-        if frame is not None:
-            frame_slot.image(
-                frame,
-                channels="RGB",
-                caption="Webcam (live)",
-                width=p_config.WEBCAM_FRAME_W,
-            )
+        data_uri = cs.latest_frame_data_uri()
+        if data_uri is not None:
+            st.session_state["_last_webcam_data_uri"] = data_uri
         else:
+            data_uri = st.session_state.get("_last_webcam_data_uri")
+        if data_uri is None:
+            # First-tick fallback: no frame produced yet. Render a fixed-size
+            # placeholder div so the surrounding column doesn't reflow when
+            # the first frame lands a moment later.
             frame_slot.markdown(
                 f"<div class='webcam-frame' style='width:{p_config.WEBCAM_FRAME_W}px;"
                 f"height:{p_config.WEBCAM_FRAME_H}px;display:flex;"
                 f"align-items:center;justify-content:center;color:#6B7280;'>"
                 "Starting webcam...</div>",
+                unsafe_allow_html=True,
+            )
+        else:
+            frame_slot.markdown(
+                f"<img src='{data_uri}' "
+                f"width='{p_config.WEBCAM_FRAME_W}' "
+                f"height='{p_config.WEBCAM_FRAME_H}' "
+                f"style='display:block;border-radius:8px;' "
+                f"alt='Webcam (live)' />"
+                f"<div style='font-size:13px;color:#6B7280;margin-top:4px;'>"
+                f"Webcam (live)</div>",
                 unsafe_allow_html=True,
             )
     else:
@@ -874,33 +1028,15 @@ def _render_webcam_tile(cs: Optional[CueStream], frame_slot, cue_slot) -> None:
     st.session_state["last_cue_age_s"] = age_s
     cue_slot.markdown(badge_html, unsafe_allow_html=True)
 
-    # ---------- BON-04 'I said yes' / 'I said no' button pair ----------
-    # Whisper-FREE structured-conflict UI fail-safe (per CONTEXT.md BON-04
-    # D-decision: ship structured UI ONLY, no microphone / openai-whisper).
-    # The user marks their spoken intent via the button pair; on the next
-    # submit, pipeline.conflict_resolver.detect_conflict checks the spoken
-    # intent against the active cue and (on disagreement) flags
-    # conflict_detected=True, prepending a 'Did you mean…?' candidate.
-    # FOLD pattern: writes _pending_user_spoken_intent + reruns; the FOLD
-    # at the top of this file lands the value in user_spoken_intent before
-    # any widget renders on the next pass. _on_submit clears the key after
-    # respond() so it never leaks across turns.
-    _spoken_cols = st.columns(2, gap="small")
-    with _spoken_cols[0]:
-        if st.button("I said yes", key="spoken_yes_btn"):
-            st.session_state["_pending_user_spoken_intent"] = "yes"
-            st.toast("Marked: I said yes", icon="🗣")
-            st.rerun()
-    with _spoken_cols[1]:
-        if st.button("I said no", key="spoken_no_btn"):
-            st.session_state["_pending_user_spoken_intent"] = "no"
-            st.toast("Marked: I said no", icon="🗣")
-            st.rerun()
-    # Visual indicator: show the currently armed spoken intent (auto-cleared
-    # after each submit so this caption disappears on the next rerun).
-    _armed = st.session_state.get("user_spoken_intent")
-    if _armed in ("yes", "no"):
-        st.caption(f"🗣 Armed for next submit: '{_armed}' (auto-clears after submit)")
+    # NOTE (webcam-blank-cues-stuck fix, 2026-05-04): the BON-04
+    # "I said yes" / "I said no" button pair has been moved OUT of this
+    # function and into _render_left, rendered BEFORE the live preview
+    # fragment. Reason: their st.rerun() interacted badly with the
+    # fragment's internal while-True loop (the rerun never reached
+    # the fragment teardown path because the fragment thread was
+    # blocked in time.sleep). Rendering the buttons in the main script
+    # body keeps their behaviour identical (FOLD via
+    # _pending_user_spoken_intent) but isolates them from the live loop.
 
 
 def _cue_badge_html(
