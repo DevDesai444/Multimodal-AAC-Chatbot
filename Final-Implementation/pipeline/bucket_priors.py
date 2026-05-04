@@ -63,6 +63,47 @@ class BucketPriors:
         self._priors[persona_id][bucket] = new_val
         return new_val
 
+    def gaze_bump(self, persona_id: str, bucket: str) -> float:
+        """BON-03: Hard-set prior for `bucket` to GAZE_PRIOR_BUMP (=2.0).
+
+        Overrides accept/reject history — the gaze hit is a stronger signal.
+        Subsequent respond() calls will gradually decay this back toward
+        BUCKET_PRIOR_INIT via gaze_decay_step.
+
+        The perception.config import lives INSIDE the method so importing
+        pipeline.bucket_priors does NOT pull perception.config into
+        sys.modules at module-import time (lazy-import discipline; see
+        plan 03-03 acceptance criteria).
+        """
+        self._ensure(persona_id, bucket)
+        from perception.config import GAZE_PRIOR_BUMP
+        self._priors[persona_id][bucket] = GAZE_PRIOR_BUMP
+        return GAZE_PRIOR_BUMP
+
+    def gaze_decay_step(self, persona_id: str) -> dict[str, float]:
+        """BON-03: Decay every >BUCKET_PRIOR_INIT prior by GAZE_DECAY (=0.1),
+        floored at BUCKET_PRIOR_INIT.
+
+        Called once per respond() invocation. Buckets at or below
+        BUCKET_PRIOR_INIT are untouched — the natural recovery operates
+        only on the gaze-bump tail (so accept/reject history stays
+        independently controlled).
+
+        Safe on an unseen persona: returns the all-init snapshot without
+        raising (gaze events can fire before the persona's first respond()
+        in a fresh session).
+
+        Returns the post-decay snapshot of all 5 buckets.
+        """
+        from perception.config import GAZE_DECAY
+        # Only iterate buckets that actually exist for this persona; do NOT
+        # auto-init the rest (snapshot below handles defaulting).
+        per = self._priors.get(persona_id, {})
+        for b, v in list(per.items()):
+            if v > BUCKET_PRIOR_INIT:
+                per[b] = max(BUCKET_PRIOR_INIT, v - GAZE_DECAY)
+        return self.snapshot(persona_id)
+
     def reset(self, persona_id: str | None = None) -> None:
         """Clear priors. With no persona_id, full reset; else just that persona."""
         if persona_id is None:

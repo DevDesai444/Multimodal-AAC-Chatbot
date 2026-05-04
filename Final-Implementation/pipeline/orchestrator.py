@@ -56,6 +56,15 @@ def snapshot_priors(persona_id: str) -> dict[str, float]:
     return _PRIORS.snapshot(persona_id)
 
 
+# Phase 3 BON-03 — cue label namespace prefix for sustained-gaze hits.
+# Labels like "gaze_hit:family" arrive via CueStream._live_loop after the
+# 1.5 s gaze hold gate fires; resolve_cue silently maps them to NO_CONSTRAINT
+# (D-17 safety: unknown labels never raise) so the prompt-composer side stays
+# unchanged. The orchestrator path-discriminates on this prefix to bump the
+# matching bucket's prior BEFORE retrieval runs.
+_GAZE_HIT_PREFIX = "gaze_hit:"
+
+
 def respond(
     persona_id: str,
     partner_utterance: str,
@@ -98,8 +107,27 @@ def respond(
     # because the 3 fixture slugs resolve via the DATA_DIR fallback.
     t_total = time.perf_counter()
 
+    # BON-03: Decay gaze-bumped priors by GAZE_DECAY = 0.1 once per respond().
+    # Decay runs FIRST, then the gaze_bump (if any) runs second. So a fresh
+    # gaze hit on a bucket lands at GAZE_PRIOR_BUMP exactly even if the bucket
+    # was already at GAZE_PRIOR_BUMP before this call. Buckets at or below
+    # BUCKET_PRIOR_INIT (1.0) are untouched by the decay.
+    _PRIORS.gaze_decay_step(persona_id)
+
+    # BON-03: If the cue label encodes a sustained gaze hit, hard-set that
+    # bucket's prior to GAZE_PRIOR_BUMP = 2.0 BEFORE retrieval runs so the
+    # bucket-prior multiplier is in place when search() is invoked below.
+    # Unknown bucket names (e.g. "gaze_hit:nonsense") are silently ignored.
+    if isinstance(cue_event, str) and cue_event.startswith(_GAZE_HIT_PREFIX):
+        _gaze_bucket = cue_event[len(_GAZE_HIT_PREFIX):]
+        if _gaze_bucket in config.BUCKETS:
+            _PRIORS.gaze_bump(persona_id, _gaze_bucket)
+
     # 1. Cue
     profile = load_profile(persona_id)
+    # NOTE: resolve_cue is safe for "gaze_hit:*" labels — pipeline.cue_resolver
+    # falls through to NO_CONSTRAINT for any unknown cue (D-17 invariant), so
+    # the prompt-composer never sees the gaze_hit prefix in cue_constraint.
     cue_constraint = resolve_cue(profile, cue_event)
 
     # 2. Intent

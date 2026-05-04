@@ -16,6 +16,11 @@ Implements:
     D-21         : NEW is_healthy() returns False if no event has fired
                    within STREAM_HEALTH_WINDOW_S = 2.0 s since start().
                    Drives Plan 02-09's automatic stall banner.
+    BON-03       : iris-landmark gaze emitter. FaceMesh now uses
+                   refine_landmarks=True so iris centres (468, 473) are
+                   present; _classify_gaze_frame + GazeHoldDetector emit
+                   CueEvent(label="gaze_hit:<bucket>") when the user
+                   holds gaze on a region for ≥ GAZE_HOLD_MS = 1500 ms.
 
 All cv2 / mediapipe imports are deferred inside the LIVE branch so
 `from perception.mediapipe_pipeline import CueStream` is safe on a
@@ -384,10 +389,17 @@ class CueStream:
         )
         face_mesh = mp.solutions.face_mesh.FaceMesh(
             max_num_faces=1,
-            refine_landmarks=False,  # iris OFF -- Phase 3 BON-03
+            refine_landmarks=True,  # iris ON -- BON-03 Plan 03-03
             min_detection_confidence=0.5,
         )
         affect = AffectClassifier()
+        # BON-03: GazeHoldDetector tracks 1.5 s sustained gaze on each region.
+        # Imported INSIDE _live_loop alongside cv2/mediapipe to keep
+        # `import perception.mediapipe_pipeline` lazy (perception.gaze_classifier
+        # is pure-Python so it would be safe at module top, but keeping the
+        # import inside the LIVE branch matches the established pattern).
+        from perception.gaze_classifier import GazeHoldDetector
+        gaze_detector = GazeHoldDetector()
         raw_event_buffer: list[CueEvent] = []
         consecutive_thumbs: dict[str, int] = {THUMBS_UP: 0, THUMBS_DOWN: 0}
 
@@ -423,6 +435,21 @@ class CueStream:
                 if affect_label is not None:
                     raw_event_buffer.append(
                         CueEvent(label=affect_label, ts_ms=ts_ms)
+                    )
+
+                # BON-03: iris-landmark gaze classification (refine_landmarks=True
+                # required). Returns the bucket name when the 1.5 s gaze hold
+                # fires. The label "gaze_hit:<bucket>" is OUTSIDE
+                # pipeline.config.CUE_LABELS deliberately so _map_to_closed_set
+                # would drop it; we enqueue directly via self._enqueue, which
+                # bypasses the closed-set filter and lets the orchestrator
+                # path-discriminate on the "gaze_hit:" prefix.
+                gaze_bucket = self._classify_gaze_frame(
+                    face_mesh, frame_rgb, ts_ms, gaze_detector
+                )
+                if gaze_bucket is not None:
+                    self._enqueue(
+                        CueEvent(label=f"gaze_hit:{gaze_bucket}", ts_ms=ts_ms)
                     )
 
                 # Map any non-CUE_LABELS labels (e.g. thumbs_down) to the
@@ -510,6 +537,44 @@ class CueStream:
         except (IndexError, AttributeError):
             return None
         return affect.update(landmarks, ts_ms)
+
+    @staticmethod
+    def _classify_gaze_frame(face_mesh, frame_rgb, ts_ms, detector):
+        """BON-03: Process iris landmarks into a (bucket | None) gaze hit.
+
+        Re-runs face_mesh.process(frame_rgb) — yes, the affect classifier
+        already ran process() on this same frame; mediapipe FaceMesh is
+        stateful enough that re-calling process() is safe + cheap on the
+        ~10 Hz frame budget. A future perf pass could refactor to share the
+        FaceMesh result across affect+gaze.
+
+        Iris centres (refine_landmarks=True required):
+            face[468] = LEFT iris centre (5-point ring 468–472, index 0 = centre)
+            face[473] = RIGHT iris centre (5-point ring 473–477, index 0 = centre)
+
+        Returns the bucket name on a sustained-gaze fire; None otherwise
+        (including out-of-frame and no-face frames — which clear the
+        detector's active-hold state).
+        """
+        from perception.gaze_classifier import classify_gaze, estimate_gaze_xy
+
+        res = face_mesh.process(frame_rgb)
+        if not res.multi_face_landmarks:
+            return detector.update(None, ts_ms)
+        face = res.multi_face_landmarks[0].landmark
+        try:
+            left_center = (face[468].x, face[468].y)
+            right_center = (face[473].x, face[473].y)
+        except (IndexError, AttributeError):
+            return detector.update(None, ts_ms)
+        pt = estimate_gaze_xy({
+            "left_iris_center": left_center,
+            "right_iris_center": right_center,
+        })
+        if pt is None:
+            return detector.update(None, ts_ms)
+        bucket = classify_gaze(*pt)
+        return detector.update(bucket, ts_ms)
 
     @staticmethod
     def _map_to_closed_set(events: list[CueEvent]) -> list[CueEvent]:
