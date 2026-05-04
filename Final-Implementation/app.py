@@ -46,6 +46,7 @@ from pipeline.ingest import (
 from pipeline.orchestrator import accept_feedback, reset_priors, snapshot_priors
 from perception import CueStream
 from perception import config as p_config
+from perception.config import BON03_GAZE_REGIONS  # PLAN 03-03 — gaze region rendering
 
 _logger = logging.getLogger("app")
 
@@ -107,6 +108,13 @@ _CSS = """
 /* Banner shapes (warning + error) - Streamlit's st.error / st.warning
    already render with the right palette via .streamlit/config.toml,
    so no override needed here. */
+/* PLAN 03-03 BON-03 — gaze-region tiles in the inspector */
+.gaze-region {
+  border-right: 1px solid rgba(255, 255, 255, 0.4);
+}
+.gaze-region:last-child {
+  border-right: none;
+}
 </style>
 """
 st.markdown(_CSS, unsafe_allow_html=True)
@@ -759,6 +767,38 @@ def _render_left(left) -> None:
             st.toast("Session reset.", icon="✅")
             st.rerun()
 
+        # PLAN 03-03 BON-03 — Force-bucket dev panel. Demo-day fail-safe:
+        # only visible when `?debug=1` is in the URL query string. Standard
+        # demo flow (no query param) does NOT see this panel.
+        _qp = st.query_params
+        _debug = str(_qp.get("debug", "")).strip() == "1"
+        if _debug:
+            with st.sidebar.expander(
+                "BON-03 dev: Force bucket (debug=1 only)", expanded=False
+            ):
+                st.caption(
+                    "Demo-day fail-safe. Click a bucket to hard-set its prior "
+                    "to 2.0 (same effect as a sustained gaze hit). Decays by "
+                    "0.1 per submit until back to 1.0."
+                )
+                if folder_slug:
+                    _force_cols = st.columns(len(pl_config.BUCKETS))
+                    for _i, _b in enumerate(pl_config.BUCKETS):
+                        with _force_cols[_i]:
+                            if st.button(_b, key=f"force_bucket_{_b}"):
+                                # Private-API import: _PRIORS is the
+                                # process-wide BucketPriors singleton. The
+                                # underscore prefix marks it as orchestrator-
+                                # internal; this dev panel is the SOLE
+                                # justified consumer per CONTEXT.md BON-03
+                                # force-bucket fail-safe decision.
+                                from pipeline.orchestrator import _PRIORS as _P
+                                _P.gaze_bump(folder_slug, _b)
+                                st.toast(
+                                    f"Forced {_b} prior → 2.0", icon="🎯"
+                                )
+                                st.rerun()
+
 
 def _render_webcam_tile(cs: Optional[CueStream], frame_slot, cue_slot) -> None:
     """One-shot render of webcam frame + cue badge.
@@ -1246,6 +1286,9 @@ def _render_inspector(last: dict) -> None:
         )
         _render_bucket_prior_chart(st.session_state["folder_slug"])
 
+        # PLAN 03-03 BON-03 — gaze region tiles below the bucket priors chart.
+        _render_gaze_regions()
+
 
 def _render_bucket_prior_chart(persona_id: str) -> None:
     """Bar chart with locked x-axis order (UI-SPEC §Bar chart styling).
@@ -1281,6 +1324,40 @@ def _render_bucket_prior_chart(persona_id: str) -> None:
                 f"{p:.2f}</span></div>",
                 unsafe_allow_html=True,
             )
+
+
+def _render_gaze_regions() -> None:
+    """PLAN 03-03 BON-03 — render 5 normalized gaze-region tiles.
+
+    Each tile is a labelled colored div sized proportionally to its
+    BON03_GAZE_REGIONS bbox (5 vertical strips at 20% width each, in
+    pl_config.BUCKETS order: family → medical → daily_routine →
+    preferences → social).
+
+    The tiles are visual targets — the user gazes at them; the iris
+    classifier in perception.gaze_classifier picks up the sustained
+    gaze and emits gaze_hit:<bucket> through CueStream. Hold ≥
+    GAZE_HOLD_MS = 1.5 s to fire.
+    """
+    st.markdown(
+        "<div style='margin-top:16px;font-size:14px;font-weight:600;'>"
+        "Gaze regions (hold ≥ 1.5 s)</div>",
+        unsafe_allow_html=True,
+    )
+    tiles = []
+    for bucket, (xmin, ymin, xmax, ymax) in BON03_GAZE_REGIONS.items():
+        bg, fg = _BUCKET_HEX[bucket]
+        width_pct = (xmax - xmin) * 100.0
+        tiles.append(
+            f"<div class='gaze-region' style='display:inline-block;"
+            f"width:{width_pct:.1f}%;height:48px;background:{bg};color:{fg};"
+            f"text-align:center;line-height:48px;font-size:13px;font-weight:600;'>"
+            f"{bucket}</div>"
+        )
+    st.markdown(
+        f"<div style='display:flex;width:100%;'>{''.join(tiles)}</div>",
+        unsafe_allow_html=True,
+    )
 
 
 def _render_right(right) -> None:
