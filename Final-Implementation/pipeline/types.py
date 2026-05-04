@@ -3,8 +3,13 @@
 These shapes are pinned from .planning/phases/01-pipeline-core/01-CONTEXT.md
 <decisions> "Top-level orchestrator". Downstream plans import these
 TypedDicts to type their function signatures.
+
+Phase 3 BON-01 (latency-optimised fallback) appended two keys to
+RespondResult — see the class body below. They default to False / None
+on the happy path; the inspector chip in app.py reads them via
+`last.get('fallback')` so pre-BON-01 cached results don't KeyError.
 """
-from typing import List, Literal, TypedDict
+from typing import List, Literal, Optional, TypedDict
 
 
 class EvidenceItem(TypedDict):
@@ -39,3 +44,9 @@ class RespondResult(TypedDict):
     no_evidence: bool
     latency_ms: LatencyBreakdown
     tokens: TokenCounts
+    # Phase 3 BON-01 (latency-optimised fallback). True when ANY of the 3
+    # candidate generation calls timed out on the primary model and was
+    # re-issued against `fallback_model`. The inspector chip is only
+    # rendered when fallback is True.
+    fallback: bool
+    fallback_model: Optional[str]

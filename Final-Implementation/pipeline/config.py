@@ -34,6 +34,7 @@ CONV_WINDOW = 4
 TFIDF_TAU = 0.125
 
 LLM_MODEL = "llama-3.1-8b-instant"
+FALLBACK_LLM_MODEL = "llama-3.2-3b-instant"
 EMBEDDER = "sentence-transformers/all-MiniLM-L6-v2"
 EMBEDDER_ABLATION = "BAAI/bge-small-en-v1.5"
 RERANKER = "cross-encoder/ms-marco-MiniLM-L-6-v2"
