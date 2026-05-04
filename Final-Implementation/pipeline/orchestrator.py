@@ -61,6 +61,7 @@ def respond(
     partner_utterance: str,
     cue_event: str,
     conversation_history: Optional[list[dict]] = None,
+    session_preferred: Optional[list[tuple]] = None,
 ) -> RespondResult:
     """Single end-to-end Phase 1 entry point.
 
@@ -76,6 +77,14 @@ def respond(
             persona profile's cue_calibration.
         conversation_history: list of {'role': 'partner'|'user', 'text': str}
             turns, oldest-first. Last CONV_WINDOW=4 are passed to the composer.
+        session_preferred: Phase 3 BON-02 — list of (query_emb, response_emb)
+            numpy tuples from prior accepts in this Streamlit session. The
+            reranker uses them to boost each candidate's cross-encoder score
+            via `BON_FEEDBACK_ALPHA * max_cosine(candidate_response_emb,
+            prior_response_embs)`. Defaults to None (the boost layer is fully
+            transparent on the first turn of any session). Bounded to
+            BON_FEEDBACK_MAX_PAIRS=10 by the caller (app.py); the reranker
+            is happy with any list length.
 
     Returns:
         RespondResult dict with all 9 keys (see pipeline/types.py).
@@ -125,6 +134,7 @@ def respond(
             partner_utterance,
             candidates,
             top_n=config.RERANK_TOP,
+            session_preferred=session_preferred,
         )
         rerank_ms = int((time.perf_counter() - t_rr) * 1000)
 
