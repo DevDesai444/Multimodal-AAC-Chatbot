@@ -42,3 +42,7 @@ RERANKER = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 CHROMA_DIR = "./chroma_db"
 RUN_LOG_PATH = "./outputs/run.log"
 LATENCY_BUDGET_MS = 5000
+
+# ---- Phase 3 BON-02: candidate-selection feedback (per CONTEXT.md D-decisions) ----
+BON_FEEDBACK_ALPHA = 0.15        # boost weight: rerank_score += alpha * max_cosine(response_emb, session_preferred_responses)
+BON_FEEDBACK_MAX_PAIRS = 10      # prune session_preferred to last N (query_emb, response_emb) pairs
