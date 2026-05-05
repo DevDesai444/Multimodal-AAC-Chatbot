@@ -21,6 +21,14 @@ Implements:
                    present; _classify_gaze_frame + GazeHoldDetector emit
                    CueEvent(label="gaze_hit:<bucket>") when the user
                    holds gaze on a region for ≥ GAZE_HOLD_MS = 1500 ms.
+    BRIDGE       : NEW mode for streamlit-webrtc → MediaPipe wiring
+                   (cues-stalled-and-stuck debug fix, 2026-05-04).
+                   No cv2.VideoCapture, no daemon thread; the producer
+                   is a passive consumer of frames pushed in via
+                   push_frame_rgb() from streamlit-webrtc's
+                   video_frame_callback. Solves the macOS dual-camera-
+                   tap conflict — single browser-side camera tap, same
+                   per-frame MediaPipe pipeline as LIVE.
 
 All cv2 / mediapipe imports are deferred inside the LIVE branch so
 `from perception.mediapipe_pipeline import CueStream` is safe on a
@@ -50,7 +58,7 @@ from pipeline.config import CUE_LABELS
 
 _logger = logging.getLogger("perception.mediapipe_pipeline")
 
-Mode = Literal["LIVE", "SIMULATED"]
+Mode = Literal["LIVE", "SIMULATED", "BRIDGE"]
 NEUTRAL = "neutral"
 SIMULATED_INTERVAL_S = 1.5  # see _simulated_loop -- keep badge updating
 
@@ -63,15 +71,22 @@ _FORCE_LIVE_UNAVAILABLE_FOR_TESTS: bool = False
 class CueStream:
     """Background producer + thread-safe latest-cue accessor.
 
-    Two modes:
+    Three modes:
         LIVE      : opens cv2.VideoCapture(WEBCAM_INDEX), runs
                     mp.solutions.hands + face_mesh per frame at
                     FRAME_HZ, classifies gesture/affect, debounces,
                     and pushes CueEvent objects into self._queue.
+                    PRESERVED unchanged for tests / eval harness /
+                    non-WebRTC environments.
         SIMULATED : wraps SimulatedCueSource(persona_id) and pushes
                     its yielded events into the same queue. Useful
                     for headless eval (Phase 4) and as the demo
                     fallback when LIVE construction fails.
+        BRIDGE    : passive — no daemon thread, no cv2 capture. Frames
+                    are pushed in by the caller via push_frame_rgb().
+                    Used by streamlit-webrtc's video_frame_callback
+                    so the cue classifier processes the SAME stream
+                    the browser displays (single camera tap on macOS).
 
     Public surface (locked by 02-CONTEXT.md `<decisions>`):
         CueStream(mode, persona_id)
@@ -79,15 +94,21 @@ class CueStream:
         stop()
         latest_cue() -> tuple[str, float]
         has_fired() -> bool                          # NEW -- see Issue #2 fix
-        latest_frame_rgb() -> Optional[np.ndarray]   # LIVE only; None otherwise
+        latest_frame_rgb() -> Optional[np.ndarray]   # LIVE/BRIDGE only; None otherwise
+        push_frame_rgb(frame_rgb, ts_ms=None)        # BRIDGE only
 
     Threading model:
-        - One daemon producer thread per CueStream instance.
-        - Stop signal: self._stop_evt; producer loop checks it after
-          each frame / event so a mode-toggle in Streamlit can swap
-          producers cleanly within <= 1 second.
-        - Frame buffer (LIVE only): self._latest_frame_rgb, guarded
-          by self._frame_lock.
+        - LIVE / SIMULATED : one daemon producer thread per CueStream.
+        - BRIDGE           : no producer thread. push_frame_rgb runs
+                             on whatever thread streamlit-webrtc-aiortc
+                             schedules the frame callback (typically a
+                             dedicated aiortc worker). _enqueue is
+                             lock-protected so this is safe.
+        - Stop signal: self._stop_evt; the LIVE / SIMULATED loop
+          checks it after each frame / event so a mode-toggle in
+          Streamlit can swap producers cleanly within <= 1 second.
+        - Frame buffer (LIVE / BRIDGE): self._latest_frame_rgb,
+          guarded by self._frame_lock.
     """
 
     def __init__(
@@ -98,9 +119,10 @@ class CueStream:
         camera_index: Optional[int] = None,
         simulated_path: Optional[str] = None,
     ) -> None:
-        if mode not in ("LIVE", "SIMULATED"):
+        if mode not in ("LIVE", "SIMULATED", "BRIDGE"):
             raise ValueError(
-                f"Unknown CueStream mode: {mode!r}. Expected 'LIVE' or 'SIMULATED'."
+                f"Unknown CueStream mode: {mode!r}. "
+                f"Expected 'LIVE', 'SIMULATED', or 'BRIDGE'."
             )
         self.mode: Mode = mode
         self.persona_id = persona_id
@@ -122,16 +144,36 @@ class CueStream:
         self._latest_label: Optional[str] = None
         self._latest_ts_ms: Optional[int] = None
         # Activity heartbeat for stream health:
-        #   - LIVE mode updates this on every captured frame, even if no cue fires.
-        #   - SIMULATED mode updates this when an event is enqueued.
+        #   - LIVE / BRIDGE update this on every captured/pushed frame, even if no cue fires.
+        #   - SIMULATED updates this when an event is enqueued.
         self._last_activity_ts_ms: Optional[int] = None
         self._latest_lock = threading.Lock()
+
+        # BRIDGE-mode per-frame state (created on first push_frame_rgb).
+        # LIVE keeps these LOCAL inside _live_loop — that path is unchanged.
+        self._bridge_lock = threading.Lock()  # serialises push_frame_rgb work
+        self._bridge_initialised: bool = False
+        self._bridge_hands = None
+        self._bridge_face_mesh = None
+        self._bridge_affect: Optional[AffectClassifier] = None
+        self._bridge_gaze_detector = None
+        self._bridge_raw_event_buffer: list[CueEvent] = []
+        self._bridge_consecutive_thumbs: dict[str, int] = {THUMBS_UP: 0, THUMBS_DOWN: 0}
+        self._bridge_last_hand_emit_ts_ms: Optional[int] = None
+        # Throttle: webrtc delivers frames at ~30fps; MediaPipe per-frame
+        # work is ~30-50 ms with face+hands. Process every Nth frame to
+        # stay comfortably real-time without dropping frames in the WebRTC
+        # pipeline. 3 ⇒ ~10 Hz, matching FRAME_HZ in LIVE mode.
+        self._bridge_frame_skip: int = 3
+        self._bridge_frame_counter: int = 0
 
         # If LIVE, eagerly verify the heavy stack is importable AND
         # that cv2.VideoCapture can actually open the camera, so the
         # Streamlit app can fall back to SIMULATED before entering its
         # render loop. The canonical RuntimeError MUST raise from
         # __init__, not silently from inside the producer thread.
+        # BRIDGE mode does NOT preflight — it never opens cv2, and
+        # mediapipe is imported lazily on first push_frame_rgb.
         if self.mode == "LIVE":
             self._preflight_live_imports()
 
@@ -198,7 +240,20 @@ class CueStream:
     # ---- public API ----
 
     def start(self) -> None:
-        """Launch the producer thread. Idempotent."""
+        """Launch the producer thread (LIVE/SIMULATED) or arm the start clock (BRIDGE).
+
+        Idempotent.
+        """
+        # BRIDGE: no thread to spawn. Just record the start anchor so
+        # is_healthy() has a startup-grace window before the first
+        # frame callback lands.
+        if self.mode == "BRIDGE":
+            self._stop_evt.clear()
+            self._start_ts_ms = int(time.time() * 1000)
+            with self._latest_lock:
+                self._last_activity_ts_ms = None
+            return
+
         if self._thread is not None and self._thread.is_alive():
             return
         target = self._live_loop if self.mode == "LIVE" else self._simulated_loop
@@ -220,6 +275,23 @@ class CueStream:
         if t is not None:
             t.join(timeout=timeout_s)
         self._thread = None
+        # BRIDGE: close mediapipe handles if they were created. Subsequent
+        # push_frame_rgb calls will short-circuit because _stop_evt is set.
+        if self.mode == "BRIDGE":
+            with self._bridge_lock:
+                try:
+                    if self._bridge_hands is not None:
+                        self._bridge_hands.close()
+                except Exception:
+                    pass
+                try:
+                    if self._bridge_face_mesh is not None:
+                        self._bridge_face_mesh.close()
+                except Exception:
+                    pass
+                self._bridge_hands = None
+                self._bridge_face_mesh = None
+                self._bridge_initialised = False
 
     def has_fired(self) -> bool:
         """Return True iff at least one CueEvent has ever been enqueued.
@@ -236,9 +308,9 @@ class CueStream:
         """D-21 stream-health probe.
 
         Returns False when:
-          - Producer thread has not started (no `start()` call yet), OR
+          - Producer has not started (no `start()` call yet), OR
           - More than STREAM_HEALTH_WINDOW_S seconds have elapsed since the
-            last event fired, OR
+            last event/activity, OR
           - More than STREAM_HEALTH_WINDOW_S seconds have elapsed since
             start() was called AND no event has yet fired (startup-grace window).
 
@@ -248,9 +320,21 @@ class CueStream:
         Streamlit's app.py (Plan 02-09) polls this at the same cadence as
         latest_cue() and surfaces a yellow "Live stream stalled - click ↻
         Restart stream." banner whenever it returns False.
+
+        BRIDGE mode: there is no producer thread, so we skip the
+        thread-alive check and rely on _last_activity_ts_ms being
+        bumped by push_frame_rgb. If the WebRTC stream is paused or
+        the user has not yet clicked START, push_frame_rgb won't be
+        called, _last_activity_ts_ms stays None / stale, and the
+        startup-grace / stall banner behaviour is the same as LIVE.
         """
-        if self._thread is None or not self._thread.is_alive():
-            return False
+        if self.mode != "BRIDGE":
+            if self._thread is None or not self._thread.is_alive():
+                return False
+        else:
+            # BRIDGE: started => start_ts_ms was set; not started => False.
+            if self._start_ts_ms is None:
+                return False
         now_ms = int(time.time() * 1000)
         window_ms = int(config.STREAM_HEALTH_WINDOW_S * 1000)
         with self._latest_lock:
@@ -301,7 +385,7 @@ class CueStream:
     def latest_frame_rgb(self):
         """Return the most recent webcam frame (RGB ndarray) or None.
 
-        Only meaningful in LIVE mode. SIMULATED returns None.
+        Meaningful in LIVE and BRIDGE modes. SIMULATED returns None.
         """
         with self._frame_lock:
             return self._latest_frame_rgb
@@ -315,7 +399,7 @@ class CueStream:
         backing file has already been evicted. cv2.imencode JPEG at quality
         70 takes ~1-2 ms on a 320x240 frame.
 
-        Only meaningful in LIVE mode. SIMULATED returns None.
+        Meaningful in LIVE and BRIDGE modes. SIMULATED returns None.
         """
         with self._frame_lock:
             frame = self._latest_frame_rgb
@@ -334,6 +418,107 @@ class CueStream:
         except Exception:
             _logger.exception("latest_frame_data_uri: encoding failed")
             return None
+
+    # ---- BRIDGE-mode public push API ----
+
+    def push_frame_rgb(self, frame_rgb, ts_ms: Optional[int] = None) -> None:
+        """BRIDGE mode: consume a single RGB frame pushed in by the caller.
+
+        Intended call-site: streamlit-webrtc's video_frame_callback in
+        app.py. The callback converts av.VideoFrame → ndarray RGB and
+        invokes this method. We update _last_activity_ts_ms unconditionally
+        (even on skipped/throttled frames) so is_healthy() reflects "the
+        WebRTC stream is alive" rather than "MediaPipe processed a frame".
+
+        Throttling: only every Nth frame (self._bridge_frame_skip) goes
+        through the full MediaPipe pipeline. WebRTC delivers ~30fps;
+        every-3rd ⇒ ~10 Hz, matching LIVE's FRAME_HZ. Other frames just
+        cache the latest pixels + bump activity.
+
+        Threading: streamlit-webrtc-aiortc invokes this from its own
+        worker thread. self._bridge_lock serialises the MediaPipe call
+        site so consecutive callbacks can't overlap. Skipped frames
+        return immediately.
+
+        Errors are caught and logged once — we never re-raise into the
+        WebRTC callback chain (would spam stderr every frame).
+        """
+        if self.mode != "BRIDGE":
+            return
+        if self._stop_evt.is_set():
+            return
+        if frame_rgb is None:
+            return
+
+        if ts_ms is None:
+            ts_ms = int(time.time() * 1000)
+
+        # Always cache the latest pixel buffer (cheap; backs latest_frame_rgb()).
+        with self._frame_lock:
+            self._latest_frame_rgb = frame_rgb
+        # Always bump the activity heartbeat — the stream is alive even on
+        # frames we skip from MediaPipe processing.
+        with self._latest_lock:
+            self._last_activity_ts_ms = ts_ms
+
+        # Throttle: process every Nth frame.
+        self._bridge_frame_counter += 1
+        if (self._bridge_frame_counter % self._bridge_frame_skip) != 0:
+            return
+
+        # Serialise per-frame MediaPipe work.
+        if not self._bridge_lock.acquire(blocking=False):
+            # Previous frame still being processed; drop this one rather
+            # than queueing — keeps latency bounded under load.
+            return
+        try:
+            self._bridge_initialise_if_needed()
+            self._process_one_frame_rgb(
+                frame_rgb,
+                ts_ms,
+                hands=self._bridge_hands,
+                face_mesh=self._bridge_face_mesh,
+                affect=self._bridge_affect,
+                gaze_detector=self._bridge_gaze_detector,
+                raw_event_buffer=self._bridge_raw_event_buffer,
+                consecutive_thumbs=self._bridge_consecutive_thumbs,
+                last_hand_emit_ts_ms_ref=self,
+            )
+        except AttributeError as e:
+            if "GetPrototype" in str(e) or "SymbolDatabase" in str(e):
+                _logger.error(
+                    "BRIDGE cue path disabled: mediapipe/protobuf "
+                    "incompatibility (%s). To restore: pip install "
+                    "--upgrade --force-reinstall 'protobuf>=4.25.3,<5'",
+                    e,
+                )
+                # Stop processing further frames in BRIDGE mode.
+                self._stop_evt.set()
+            else:
+                _logger.exception("BRIDGE per-frame processing crashed")
+        except Exception:
+            _logger.exception("BRIDGE per-frame processing crashed")
+        finally:
+            self._bridge_lock.release()
+
+    def _bridge_initialise_if_needed(self) -> None:
+        """Lazily create the MediaPipe handles + classifiers for BRIDGE mode."""
+        if self._bridge_initialised:
+            return
+        import mediapipe as mp  # local import — kept off module top
+        from perception.gaze_classifier import GazeHoldDetector
+
+        self._bridge_hands = mp.solutions.hands.Hands(
+            max_num_hands=1, model_complexity=0, min_detection_confidence=0.5
+        )
+        self._bridge_face_mesh = mp.solutions.face_mesh.FaceMesh(
+            max_num_faces=1,
+            refine_landmarks=True,  # iris ON -- BON-03 Plan 03-03
+            min_detection_confidence=0.5,
+        )
+        self._bridge_affect = AffectClassifier()
+        self._bridge_gaze_detector = GazeHoldDetector()
+        self._bridge_initialised = True
 
     # ---- producer loops ----
 
@@ -395,6 +580,11 @@ class CueStream:
         we log and exit cleanly; we do NOT re-raise into a thread
         with no Streamlit-side handler.
 
+        PRESERVED unchanged for the cues-stalled-and-stuck fix
+        (2026-05-04). BRIDGE mode is the new default in app.py for
+        the live cue source; LIVE remains a working fallback for
+        non-WebRTC environments (tests, eval harness, headless).
+
         Per-frame event ordering (debug session gaze-silent-frown-overfire,
         2026-05-04):
             1. classify hand → raw_event_buffer
@@ -436,20 +626,13 @@ class CueStream:
         )
         affect = AffectClassifier()
         # BON-03: GazeHoldDetector tracks 1.5 s sustained gaze on each region.
-        # Imported INSIDE _live_loop alongside cv2/mediapipe to keep
-        # `import perception.mediapipe_pipeline` lazy (perception.gaze_classifier
-        # is pure-Python so it would be safe at module top, but keeping the
-        # import inside the LIVE branch matches the established pattern).
         from perception.gaze_classifier import GazeHoldDetector
         gaze_detector = GazeHoldDetector()
         raw_event_buffer: list[CueEvent] = []
         consecutive_thumbs: dict[str, int] = {THUMBS_UP: 0, THUMBS_DOWN: 0}
-        # Cross-modality cooldown: when a hand gesture fires, suppress affect
-        # emission for HAND_GESTURE_COOLDOWN_MS so a continuous smile/frown
-        # doesn't drown out the explicit hand cue in the queue. Affect
-        # landmarks are still fed to the classifier (state preserved); only
-        # the EMISSION is gated.
-        last_hand_emit_ts_ms: Optional[int] = None
+        # NOTE: last_hand_emit_ts_ms is mutated inside _process_one_frame_rgb
+        # via the _LiveLoopState shim below so the per-frame helper can update it.
+        loop_state = _LiveLoopState()
 
         try:
             while not self._stop_evt.is_set():
@@ -470,55 +653,22 @@ class CueStream:
                 with self._latest_lock:
                     self._last_activity_ts_ms = ts_ms
 
-                # Gesture
-                hand_label = self._classify_hand_frame(hands, frame_rgb)
-                raw = self._stabilise_thumbs(hand_label, consecutive_thumbs)
-                if raw is not None:
-                    raw_event_buffer.append(CueEvent(label=raw, ts_ms=ts_ms))
-                    last_hand_emit_ts_ms = ts_ms  # arm cross-modality cooldown
-
-                # Affect — always fed to classifier so rolling state is preserved,
-                # but gated on the hand-cue cooldown so continuous smile/frown
-                # frames don't override an explicit thumbs_up/thumbs_down.
-                affect_label = self._classify_face_frame(
-                    face_mesh, frame_rgb, ts_ms, affect
+                # Delegate per-frame work to the shared helper used by both
+                # LIVE and BRIDGE — keeps the classification logic in ONE
+                # place. The helper updates raw_event_buffer / consecutive_thumbs
+                # / loop_state.last_hand_emit_ts_ms in place and enqueues
+                # events directly.
+                self._process_one_frame_rgb(
+                    frame_rgb,
+                    ts_ms,
+                    hands=hands,
+                    face_mesh=face_mesh,
+                    affect=affect,
+                    gaze_detector=gaze_detector,
+                    raw_event_buffer=raw_event_buffer,
+                    consecutive_thumbs=consecutive_thumbs,
+                    last_hand_emit_ts_ms_ref=loop_state,
                 )
-                in_hand_cooldown = (
-                    last_hand_emit_ts_ms is not None
-                    and (ts_ms - last_hand_emit_ts_ms) <= config.HAND_GESTURE_COOLDOWN_MS
-                )
-                if affect_label is not None and not in_hand_cooldown:
-                    raw_event_buffer.append(
-                        CueEvent(label=affect_label, ts_ms=ts_ms)
-                    )
-
-                # BON-03: iris-landmark gaze classification (refine_landmarks=True
-                # required). Returns the bucket name when the 1.5 s gaze hold
-                # fires. The label "gaze_hit:<bucket>" is OUTSIDE
-                # pipeline.config.CUE_LABELS deliberately so _map_to_closed_set
-                # would drop it; we enqueue directly via self._enqueue, which
-                # bypasses the closed-set filter and lets the orchestrator
-                # path-discriminate on the "gaze_hit:" prefix.
-                gaze_bucket = self._classify_gaze_frame(
-                    face_mesh, frame_rgb, ts_ms, gaze_detector
-                )
-
-                # Map any non-CUE_LABELS labels (e.g. thumbs_down) to the
-                # closed set understood by pipeline.cue_resolver, and enqueue
-                # FIRST so that gaze (enqueued last below) wins in
-                # _latest_label on shared frames. See _live_loop docstring.
-                for ev in self._map_to_closed_set(raw_event_buffer):
-                    self._enqueue(ev)
-                raw_event_buffer.clear()
-
-                # Gaze last (gaze-priority-on-frame). Combined with the
-                # same-label collapse in _enqueue, this ensures that on a
-                # frame where affect (e.g. continuous frown) AND gaze both
-                # fire, _latest_label reads as the gaze event for the UI.
-                if gaze_bucket is not None:
-                    self._enqueue(
-                        CueEvent(label=f"gaze_hit:{gaze_bucket}", ts_ms=ts_ms)
-                    )
 
                 elapsed = time.perf_counter() - t0
                 sleep_for = config.FRAME_INTERVAL_S - elapsed
@@ -550,6 +700,95 @@ class CueStream:
             except Exception:
                 pass
             cap.release()
+
+    # ---- shared per-frame pipeline (used by LIVE _live_loop AND BRIDGE push_frame_rgb) ----
+
+    def _process_one_frame_rgb(
+        self,
+        frame_rgb,
+        ts_ms: int,
+        *,
+        hands,
+        face_mesh,
+        affect: AffectClassifier,
+        gaze_detector,
+        raw_event_buffer: list,
+        consecutive_thumbs: dict,
+        last_hand_emit_ts_ms_ref,
+    ) -> None:
+        """Single-frame classification: hands → affect → gaze → enqueue.
+
+        Hoisted out of _live_loop so BRIDGE mode can run the SAME logic
+        on streamlit-webrtc-pushed frames (cues-stalled-and-stuck fix,
+        2026-05-04). LIVE mode still owns frame capture + the time loop;
+        this helper only handles the per-frame work.
+
+        Args:
+            frame_rgb: H×W×3 ndarray, RGB.
+            ts_ms: wall-clock timestamp of the frame.
+            hands / face_mesh / affect / gaze_detector: stateful classifier
+                instances. The caller owns their lifetime (LIVE: locals
+                in _live_loop; BRIDGE: instance attrs on CueStream).
+            raw_event_buffer / consecutive_thumbs: per-frame mutable state.
+                Caller owns these too — they accumulate across frames.
+            last_hand_emit_ts_ms_ref: an object with a `.last_hand_emit_ts_ms`
+                attribute (None | int). The helper reads it to gate affect
+                emission and writes it on hand fires. Use _LiveLoopState
+                (LIVE) or `self` (BRIDGE) — both expose the same attr.
+        """
+        # Gesture
+        hand_label = self._classify_hand_frame(hands, frame_rgb)
+        raw = self._stabilise_thumbs(hand_label, consecutive_thumbs)
+        if raw is not None:
+            raw_event_buffer.append(CueEvent(label=raw, ts_ms=ts_ms))
+            last_hand_emit_ts_ms_ref.last_hand_emit_ts_ms = ts_ms
+
+        # Affect — always fed to classifier so rolling state is preserved,
+        # but gated on the hand-cue cooldown so continuous smile/frown
+        # frames don't override an explicit thumbs_up/thumbs_down.
+        affect_label = self._classify_face_frame(
+            face_mesh, frame_rgb, ts_ms, affect
+        )
+        prev_hand_ts = getattr(last_hand_emit_ts_ms_ref, "last_hand_emit_ts_ms", None)
+        in_hand_cooldown = (
+            prev_hand_ts is not None
+            and (ts_ms - prev_hand_ts) <= config.HAND_GESTURE_COOLDOWN_MS
+        )
+        if affect_label is not None and not in_hand_cooldown:
+            raw_event_buffer.append(
+                CueEvent(label=affect_label, ts_ms=ts_ms)
+            )
+
+        # BON-03: iris-landmark gaze classification. Returns the bucket
+        # name when the 1.5 s gaze hold fires.
+        gaze_bucket = self._classify_gaze_frame(
+            face_mesh, frame_rgb, ts_ms, gaze_detector
+        )
+
+        # Map any non-CUE_LABELS labels to the closed set, and enqueue
+        # FIRST so that gaze (enqueued last below) wins in
+        # _latest_label on shared frames. See _live_loop docstring.
+        for ev in self._map_to_closed_set(raw_event_buffer):
+            self._enqueue(ev)
+        raw_event_buffer.clear()
+
+        # Gaze last (gaze-priority-on-frame).
+        if gaze_bucket is not None:
+            self._enqueue(
+                CueEvent(label=f"gaze_hit:{gaze_bucket}", ts_ms=ts_ms)
+            )
+
+    # BRIDGE-mode: expose a `last_hand_emit_ts_ms` attr-shaped slot on
+    # `self` so _process_one_frame_rgb's reference protocol works
+    # uniformly for both LIVE (uses _LiveLoopState) and BRIDGE
+    # (uses self).
+    @property
+    def last_hand_emit_ts_ms(self) -> Optional[int]:
+        return self._bridge_last_hand_emit_ts_ms
+
+    @last_hand_emit_ts_ms.setter
+    def last_hand_emit_ts_ms(self, value: Optional[int]) -> None:
+        self._bridge_last_hand_emit_ts_ms = value
 
     # ---- frame helpers ----
 
@@ -688,3 +927,18 @@ class CueStream:
                 self._latest_label = ev.label
                 self._latest_ts_ms = ev.ts_ms
             self._last_activity_ts_ms = ev.ts_ms
+
+
+class _LiveLoopState:
+    """Shim object holding the LIVE loop's mutable per-frame state slot.
+
+    _process_one_frame_rgb reads/writes `last_hand_emit_ts_ms` on a
+    caller-supplied object. LIVE uses this thin shim (a local in the
+    loop function); BRIDGE uses the CueStream instance itself, which
+    exposes a property of the same name backed by
+    _bridge_last_hand_emit_ts_ms. Same protocol, same semantics.
+    """
+    __slots__ = ("last_hand_emit_ts_ms",)
+
+    def __init__(self) -> None:
+        self.last_hand_emit_ts_ms: Optional[int] = None

@@ -36,6 +36,17 @@ from typing import Optional
 import streamlit as st
 from streamlit_webrtc import webrtc_streamer, WebRtcMode
 
+# av is shipped as a streamlit-webrtc transitive dep (used by aiortc).
+# We import it lazily-via-try so the import line is robust if the
+# stack is ever uninstalled — the WebRTC bridge is only wired when
+# av imports successfully.
+try:
+    import av  # type: ignore  # streamlit-webrtc transitive dep
+    _AV_AVAILABLE = True
+except ImportError:  # pragma: no cover
+    av = None  # type: ignore
+    _AV_AVAILABLE = False
+
 from pipeline import respond
 from pipeline import config as pl_config
 from pipeline.chunkers import SUPPORTED_EXTS
@@ -534,7 +545,16 @@ def _cue_stream(folder_slug: str, mode: str, camera_index: int) -> Optional[CueS
     contract violation.
     """
     try:
-        cs_mode = "LIVE" if mode == "Live MediaPipe" else "SIMULATED"
+        # cues-stalled-and-stuck fix (2026-05-04): use BRIDGE mode for
+        # the live cue source so MediaPipe consumes streamlit-webrtc
+        # frames instead of opening cv2.VideoCapture (single camera tap
+        # on macOS — avoids the dual-tap conflict that left the live cue
+        # path silently dead). Falls back to LIVE only when the av
+        # import isn't available (no WebRTC bridge possible).
+        if mode == "Live MediaPipe":
+            cs_mode = "BRIDGE" if _AV_AVAILABLE else "LIVE"
+        else:
+            cs_mode = "SIMULATED"
         cs = CueStream(
             mode=cs_mode,
             persona_id=folder_slug,            # downstream consumes folder slug as persona_id
@@ -729,26 +749,24 @@ def _render_browser_video_tile() -> None:
     """Render the live webcam tile using a browser-native HTML5 <video>.
 
     ARCHITECTURAL PIVOT (browser-video-python-classify, 2026-05-04):
+    Display layer is 100% browser-side via streamlit-webrtc.
 
-    Display layer is now 100% browser-side. Inline JavaScript calls
-    navigator.mediaDevices.getUserMedia({video: true}) and assigns the
-    MediaStream to a <video> element. No Python frame painting, no
-    Streamlit rerun loop for display.
+    cues-stalled-and-stuck fix (2026-05-04): the WebRTC stream now also
+    feeds the MediaPipe classifier via a video_frame_callback bridge.
+    No more cv2.VideoCapture in the live cue path — single camera tap
+    on macOS, no AVFoundation conflict. The existing LIVE (cv2) mode
+    in perception.mediapipe_pipeline is preserved as a fallback for
+    environments where av/streamlit-webrtc isn't available
+    (tests, eval harness, headless).
 
-    Classification layer is UNCHANGED — perception.mediapipe_pipeline
-    still taps the camera via cv2.VideoCapture in its background thread.
-    macOS allows two simultaneous consumers of the same physical camera;
-    each gets its own frame stream.
-
-    Cue badge below the video stays Python-rendered (reads cs.latest_cue()
-    + cs.has_fired()) and updates on natural script reruns (form submit,
-    button click) — sufficient for the demo because the partner-says
-    Submit IS the trigger that needs a fresh cue.
+    Cue badge auto-rerun: wrapped in a narrow @st.fragment(run_every=2.0)
+    so it re-reads cs.latest_cue() every 2 s without rerunning the rest
+    of the script. Fragment scope is intentionally TINY — the cue pill
+    only — to avoid the layout-blocking issues we hit with
+    fragment(run_every=0.1) earlier.
 
     SECURE-CONTEXT REQUIREMENT: getUserMedia only works on http://localhost
-    or HTTPS. The fallback message in the helper points the user there
-    if the camera permission is denied or the page was loaded via a
-    network URL.
+    or HTTPS.
     """
     folder_slug: str = st.session_state["folder_slug"]
     camera_index = int(st.session_state["camera_index"])
@@ -756,12 +774,6 @@ def _render_browser_video_tile() -> None:
     st.subheader("Webcam")
 
     cs = _cue_stream(folder_slug, st.session_state["cue_mode"], camera_index)
-    cue_slot = st.empty()
-
-    # Stall warning + LIVE-unavailable banner unchanged from prior build.
-    if cs is not None and st.session_state["cue_mode"] == "Live MediaPipe":
-        if not cs.is_healthy():
-            st.warning("Live stream stalled — click ↻ Restart stream.")
 
     reason = st.session_state.get("_live_unavailable")
     if reason:
@@ -771,19 +783,68 @@ def _render_browser_video_tile() -> None:
             "Falling back to Simulated cue log mode."
         )
 
-    # Browser-native live preview via streamlit-webrtc. Mode SENDONLY runs
-    # an iframe-hosted WebRTC stream from the browser; we attach NO frame
-    # callback, so Python never processes these display frames. Camera
-    # classification continues independently in perception/mediapipe_pipeline
-    # via cv2.VideoCapture (that path is untouched). On macOS the browser
-    # tap and the cv2 tap of the same physical camera coexist.
+    # cues-stalled-and-stuck fix: build the WebRTC bridge callback when
+    # the live cue source is BRIDGE mode. The callback runs on
+    # streamlit-webrtc-aiortc's worker thread; cs.push_frame_rgb is
+    # thread-safe (locked, with internal throttling).
+    video_frame_callback = None
+    if (
+        cs is not None
+        and getattr(cs, "mode", None) == "BRIDGE"
+        and _AV_AVAILABLE
+    ):
+        def video_frame_callback(frame):  # type: ignore[no-redef]
+            try:
+                rgb = frame.to_ndarray(format="rgb24")
+                cs.push_frame_rgb(rgb)
+            except Exception:
+                # Never re-raise into the WebRTC callback chain — would
+                # spam stderr every frame. The CueStream already logs
+                # per-frame failures internally.
+                pass
+            return frame
+
+    # Browser-native live preview via streamlit-webrtc. Mode SENDRECV when
+    # we have a frame callback (so the worker actually decodes frames and
+    # hands them to us); SENDONLY otherwise (display-only fallback).
     webrtc_streamer(
         key="aac-display",
-        mode=WebRtcMode.SENDONLY,
+        mode=WebRtcMode.SENDRECV if video_frame_callback else WebRtcMode.SENDONLY,
         media_stream_constraints={"video": True, "audio": False},
         async_processing=True,
+        video_frame_callback=video_frame_callback,
     )
 
+    # Stall warning ONLY in live mode. Read cs.is_healthy() AFTER the
+    # webrtc_streamer call so the user has had a chance to click START
+    # (no warning is shown until the stream is actually expected to be
+    # active for STREAM_HEALTH_WINDOW_S).
+    if cs is not None and st.session_state["cue_mode"] == "Live MediaPipe":
+        if not cs.is_healthy():
+            st.warning("Live stream stalled — click ↻ Restart stream.")
+
+    # cues-stalled-and-stuck fix BUG-A: wrap the cue badge in a narrow
+    # auto-rerun fragment so latest_cue() is re-read every 2 s. Without
+    # this the badge only updates on natural script reruns (Submit,
+    # button clicks), so the simulated producer thread's 1.5 s cadence
+    # would never reach the UI.
+    _render_cue_badge_fragment(cs)
+
+
+@st.fragment(run_every=2.0)
+def _render_cue_badge_fragment(cs: Optional[CueStream]) -> None:
+    """Auto-rerunning cue-badge slot.
+
+    Scope is INTENTIONALLY MINIMAL — just the cue pill. No buttons, no
+    layout side-effects, no st.empty placeholders for frames. Anything
+    heavier inside a fragment(run_every=...) tends to fight the layout
+    on every tick.
+
+    cs may be None when LIVE-mode init failed and the rerun to fold
+    _pending_cue_mode hasn't completed yet; render the "(waiting)"
+    pill in that case.
+    """
+    cue_slot = st.empty()
     _render_webcam_tile(cs, cue_slot)
 
 
