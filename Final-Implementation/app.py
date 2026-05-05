@@ -1511,9 +1511,6 @@ def _render_inspector(last: dict) -> None:
         )
         _render_bucket_prior_chart(st.session_state["folder_slug"])
 
-        # PLAN 03-03 BON-03 — gaze region tiles below the bucket priors chart.
-        _render_gaze_regions()
-
 
 def _render_bucket_prior_chart(persona_id: str) -> None:
     """Bar chart with locked x-axis order (UI-SPEC §Bar chart styling).
@@ -1573,10 +1570,14 @@ def _render_gaze_regions() -> None:
     for bucket, (xmin, ymin, xmax, ymax) in BON03_GAZE_REGIONS.items():
         bg, fg = _BUCKET_HEX[bucket]
         width_pct = (xmax - xmin) * 100.0
+        # 96px tall (was 48) + 19px label font (was 13) so a presenter
+        # standing at the front of the room can read the bucket they're
+        # gazing at. line-height matches height to keep the label
+        # vertically centred.
         tiles.append(
             f"<div class='gaze-region' style='display:inline-block;"
-            f"width:{width_pct:.1f}%;height:48px;background:{bg};color:{fg};"
-            f"text-align:center;line-height:48px;font-size:13px;font-weight:600;'>"
+            f"width:{width_pct:.1f}%;height:96px;background:{bg};color:{fg};"
+            f"text-align:center;line-height:96px;font-size:19px;font-weight:600;'>"
             f"{bucket}</div>"
         )
     st.markdown(
@@ -1655,6 +1656,12 @@ def main() -> None:
     left, right = st.columns([2, 3], gap="medium")
     _render_left(left)
     _render_right(right)
+
+    # BON-03 gaze regions: rendered AFTER the two-column block so the strip
+    # spans the full page width and is visible on every script run (not
+    # gated on Submit / last_response). Hold ≥ GAZE_HOLD_MS = 1.5 s on a
+    # tile to fire gaze_hit:<bucket> through CueStream.
+    _render_gaze_regions()
 
 
 main()

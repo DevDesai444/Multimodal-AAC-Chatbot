@@ -90,11 +90,21 @@ GAZE_DECAY = 0.1          # subtract per subsequent respond() call until back to
 # user can visually aim their gaze. (Webcam frame x is mirrored vs page x; the
 # gaze classifier mirrors the x coordinate so right-of-screen reads as right-of-frame.)
 BON03_GAZE_REGIONS = {
-    "family":        (0.00, 0.00, 0.20, 1.00),
-    "medical":       (0.20, 0.00, 0.40, 1.00),
-    "daily_routine": (0.40, 0.00, 0.60, 1.00),
-    "preferences":   (0.60, 0.00, 0.80, 1.00),
-    "social":        (0.80, 0.00, 1.00, 1.00),
+    # Re-balanced 2026-05-04: iris-CENTRE travel from MediaPipe rarely
+    # reaches x<0.10 or x>0.90 even on a hard left/right gaze, so the
+    # original 5-equal-strip layout left family + social essentially
+    # un-firable. We widen the two outer regions to grab the realistic
+    # iris-centre range and compress the inner three accordingly. The
+    # mirrored x-coord (estimate_gaze_xy mirrors webcam x) means the
+    # left strip = family = "screen left when seated" — unchanged.
+    # Centre-point check still maps 0.10/0.30/0.50/0.70/0.90 to the
+    # same buckets as before (test_classify_gaze_centre_of_each_band
+    # passes unchanged).
+    "family":        (0.00, 0.00, 0.28, 1.00),
+    "medical":       (0.28, 0.00, 0.44, 1.00),
+    "daily_routine": (0.44, 0.00, 0.56, 1.00),
+    "preferences":   (0.56, 0.00, 0.72, 1.00),
+    "social":        (0.72, 0.00, 1.00, 1.00),
 }
 
 # ---- Same-label collapse (debug session gaze-silent-frown-overfire, 2026-05-04) ----
