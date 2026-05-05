@@ -705,9 +705,18 @@ def _on_folder_open_clicked(path_input: str) -> None:
     # not existing for the synthetic session_id by passing a unique slug.
     try:
         progress_bar.progress(0.95, text="Loading models (one-time warm-up)…")
+        # IMPORTANT: query string MUST be a personal-domain phrase. The
+        # 3-class intent router classifies short non-personal strings
+        # (like "warmup") as open-domain, which makes the orchestrator
+        # SKIP retrieve+rerank entirely (orchestrator.py:159-161). The
+        # cross-encoder (ms-marco-MiniLM-L-6-v2) then never gets loaded
+        # and the user pays the ~4 s cold rerank tax on their FIRST real
+        # Submit instead of inside this progress bar. Use a phrase that
+        # routes as personal so retrieve→rerank fires here.
+        # (Issue A from Section 1 retrieval tests, 2026-05-05.)
         respond(
             candidate_slug,
-            "warmup",
+            "tell me about my daily routine",
             "neutral",
             None,
         )
