@@ -27,7 +27,18 @@ WEBCAM_FRAME_H = 240                # 4:3 aspect, matches UI-SPEC webcam tile
 DEBOUNCE_MS = 600                   # collapse runs / suppress within 600 ms
 
 # --- Freshness window (CUE-06) ---
-CUE_FRESHNESS_MS = 2000             # cues older than 2 s override to "neutral"
+CUE_FRESHNESS_MS = 5000             # cues older than 5 s override to "neutral".
+                                    # Bumped from 2000 on 2026-05-05 (Issue B from
+                                    # Section 1 retrieval tests): the cue badge
+                                    # fragment re-renders every 2 s so the badge
+                                    # showed e.g. "smile @ 0.0 s" but a real user
+                                    # took 3-4 s to type+click after the cue, and
+                                    # latest_cue() at submit time returned
+                                    # ("neutral", >2 s) — Inspector then rendered
+                                    # the persona's "neutral" calibration string
+                                    # ("answer plainly") even though the user
+                                    # had clearly just smiled. 5 s covers a
+                                    # realistic type+click cadence.
 
 # --- Gesture classifier (CUE-01) ---
 THUMBS_UP_CONSECUTIVE_FRAMES = 2    # require 2-frame stability before emitting
