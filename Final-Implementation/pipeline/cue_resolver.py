@@ -1,7 +1,7 @@
 """Cue → constraint resolver. Reads <folder>/profile.json's `cue_calibration`.
 
 Phase 1 cue label vocabulary (closed set, lives in pipeline.config.CUE_LABELS):
-    thumbs_up, thumbs_down, head_nod_neg, smile, head_shake, neutral
+    thumbs_up, thumbs_down, head_nod_neg, smile, head_shake, frown, neutral
 
 Post-pivot (Plan 02-03 — D-15..D-18):
     - DEFAULT_CUE_CALIBRATION is the single in-code source of truth for what
@@ -29,6 +29,7 @@ DEFAULT_CUE_CALIBRATION: dict[str, str] = {
     "head_shake":   "negative — disagree gently",
     "head_nod_neg": "negative — acknowledge and pivot",
     "smile":        "positive — warm tone",
+    "frown":        "negative — disagree firmly, mirror the displeasure",
     "neutral":      "no constraint",
 }
 

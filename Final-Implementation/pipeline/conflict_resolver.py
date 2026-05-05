@@ -19,9 +19,9 @@ Design constraints:
 
 Disagreement matrix (returned by detect_conflict as True):
 
-    spoken=yes + cue in {head_shake, thumbs_down, head_nod_neg}  -> True
-    spoken=no  + cue in {thumbs_up, smile}                        -> True
-    anything else (incl. neutral cue / None spoken / unknown)     -> False
+    spoken=yes + cue in {head_shake, thumbs_down, head_nod_neg, frown} -> True
+    spoken=no  + cue in {thumbs_up, smile}                              -> True
+    anything else (incl. neutral cue / None spoken / unknown)           -> False
 """
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ from typing import Optional
 # intentionally excluded from BOTH sets — a neutral cue can never produce
 # a conflict because there is no positive/negative leaning to disagree with.
 CUE_POSITIVE = frozenset(["thumbs_up", "smile"])
-CUE_NEGATIVE = frozenset(["thumbs_down", "head_shake", "head_nod_neg"])
+CUE_NEGATIVE = frozenset(["thumbs_down", "head_shake", "head_nod_neg", "frown"])
 
 SPOKEN_YES = "yes"
 SPOKEN_NO = "no"

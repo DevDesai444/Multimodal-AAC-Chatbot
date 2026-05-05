@@ -3,6 +3,9 @@
 Implements CUE-02 from .planning/REQUIREMENTS.md:
     smile        : mouth-corner uplift heuristic (distance shrink vs
                    first-second baseline >= SMILE_UPLIFT_PCT)
+    frown        : mouth-corner downturn heuristic (distance grow vs
+                   first-second baseline >= FROWN_DROP_PCT) — geometric
+                   inverse of smile, used as a face-based disagreement cue
     head_shake   : >= HEAD_SHAKE_FLIPS yaw sign-flips of magnitude
                    >= HEAD_SHAKE_YAW_DEG within HEAD_SHAKE_WINDOW_MS
     head_nod_neg : >= HEAD_NOD_FLIPS pitch sign-flips of magnitude
@@ -23,7 +26,7 @@ Input format (synthetic in tests, real-time in mediapipe_pipeline):
         "pitch_deg": float,              # signed pitch, +up / -down
     }
 
-Priority order on multi-trigger ties: head_shake > head_nod_neg > smile.
+Priority order on multi-trigger ties: head_shake > frown > head_nod_neg > smile.
 """
 from __future__ import annotations
 
@@ -34,6 +37,7 @@ from typing import Any, Optional
 from perception import config
 
 SMILE = "smile"
+FROWN = "frown"
 HEAD_SHAKE = "head_shake"
 HEAD_NOD_NEG = "head_nod_neg"
 
@@ -89,8 +93,8 @@ class AffectClassifier:
             ts_ms: frame timestamp in ms (int(time.time() * 1000)).
 
         Returns:
-            One of {"smile", "head_shake", "head_nod_neg", None}.
-            Priority order on tie: head_shake > head_nod_neg > smile.
+            One of {"smile", "frown", "head_shake", "head_nod_neg", None}.
+            Priority order on tie: head_shake > frown > head_nod_neg > smile.
 
         Raises:
             ValueError: malformed landmarks dict (missing required key).
@@ -140,6 +144,10 @@ class AffectClassifier:
 
         if self._baseline_dist is not None and self._baseline_dist > 0:
             shrink_pct = (self._baseline_dist - dist) / self._baseline_dist
+            # Frown is checked BEFORE smile: a downturn (negative shrink_pct)
+            # is a higher-priority disagreement signal than a positive uplift.
+            if shrink_pct <= -config.FROWN_DROP_PCT:
+                return FROWN
             if shrink_pct >= config.SMILE_UPLIFT_PCT:
                 return SMILE
 
