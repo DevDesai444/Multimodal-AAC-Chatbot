@@ -19,7 +19,6 @@ export function PartnerInput() {
   const [text, setText] = useState("");
   const folderSlug = useSessionStore((s) => s.folderSlug);
   const history = useSessionStore((s) => s.history);
-  const sessionPreferred = useSessionStore((s) => s.sessionPreferred);
   const userSpokenIntent = useSessionStore((s) => s.userSpokenIntent);
   const latestCue = useSessionStore((s) => s.latestCue);
   const setLastResponse = useSessionStore((s) => s.setLastResponse);
@@ -34,16 +33,19 @@ export function PartnerInput() {
     if (!folderSlug) return;
     const trimmed = text.trim();
     if (!trimmed || mutation.isPending) return;
+    // BON-02 session-preferred pairs live on the server (per-folder dict
+    // populated by /api/chat/accept). The respond payload does not carry
+    // them — the backend reads them out of its own store.
+    const cueEvent = latestCue.label.trim() || "neutral";
     const payload: RespondRequest = {
       persona_id: folderSlug,
       partner_utterance: trimmed,
-      cue_event: latestCue.label || "neutral",
+      cue_event: cueEvent,
       conversation_history: turnsToConversationHistory(
         lastNTurns(history, CONV_WINDOW),
       ),
       user_spoken_intent: userSpokenIntent ?? undefined,
     };
-    void sessionPreferred; // server-side pairs; sent through the accept route
     mutation.mutate(payload, {
       onSuccess: (data) => {
         const snapshot: ResponseSnapshot = {
