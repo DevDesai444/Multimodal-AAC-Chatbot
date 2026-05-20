@@ -1,73 +1,67 @@
-# React + TypeScript + Vite
+# frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React frontend for the multimodal AAC chatbot. Talks to the FastAPI
+backend in `../backend/`.
 
-Currently, two official plugins are available:
+## Stack
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **Vite + React + TypeScript (strict)**
+- **Tailwind v3** + **shadcn/ui** (neutral base color, dark mode default)
+- **TanStack Query** for server state
+- **Zustand** for local UI state (only if it grows beyond useState)
+- **axios** for HTTP, **openapi-typescript** for typed API contract,
+  generated from the backend's `/openapi.json`
+- **lucide-react** for icons, **clsx** + **tailwind-merge** via the
+  shared `cn` helper
 
-## React Compiler
+## Setup
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bash
+cp .env.example .env             # VITE_API_BASE=http://localhost:8000
+npm install
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+## Develop
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+```bash
+npm run dev                      # vite dev server on :5173
+```
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+## Regenerate API types
+
+The backend must be running on the URL in `VITE_API_BASE` (or the
+hard-coded `http://localhost:8000` fallback) when you run this:
+
+```bash
+npm run gen-api                  # → src/lib/types.ts
+```
+
+Re-run any time the FastAPI surface changes; commit the regenerated
+`types.ts`.
+
+## Build
+
+```bash
+npm run build                    # type-check, then vite build → dist/
+npm run preview                  # serve the production build locally
+```
+
+## Layout
+
+```
+src/
+  App.tsx                    # QueryClient + folder picker / chat switch
+  main.tsx                   # createRoot + globals.css
+  lib/
+    api.ts                   # typed axios wrappers (listFolders, bindFolder, …)
+    types.ts                 # generated from /openapi.json — do not edit
+    utils.ts                 # cn() helper
+  hooks/
+    useFolders.ts            # useQuery(listFolders) + useMutation(bindFolder)
+    use-toast.ts             # shadcn toast hook
+  components/
+    FolderPicker.tsx         # centered card; bind a folder, see recently bound
+    ui/                      # shadcn-generated primitives
+  styles/
+    globals.css              # Tailwind directives + shadcn CSS variables
 ```
