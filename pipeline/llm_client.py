@@ -17,7 +17,7 @@ from pipeline import config
 # source so a reviewer doesn't accidentally flip it.
 from perception import config as p_config
 
-# Load .env from the Final-Implementation/ root once at import time.
+# Load .env from the repo root once at import time.
 _ENV_PATH = Path(__file__).resolve().parent.parent / ".env"
 if _ENV_PATH.exists():
     load_dotenv(_ENV_PATH)

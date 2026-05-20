@@ -64,7 +64,7 @@ the ROADMAP stub, then `/gsd-execute-phase 1` to ship it.
 ## Repo layout (Phase 3 target)
 
 ```
-Final-Implementation/
+.
 ├── app.py                     # Streamlit demo
 ├── pipeline/                  # agentic core (intent, retrieval, rerank, gen, NLI)
 ├── perception/                # MediaPipe live cue pipeline

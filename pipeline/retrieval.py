@@ -60,7 +60,7 @@ BUCKET_HINTS: dict[str, list[str]] = {
 # ---------------------------------------------------------------------------
 # Path resolution
 # ---------------------------------------------------------------------------
-_PROJECT_ROOT = Path(__file__).resolve().parent.parent  # Final-Implementation/
+_PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _BGE_MODEL = "BAAI/bge-small-en-v1.5"
 
 
