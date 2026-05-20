@@ -10,6 +10,7 @@ type ChatScreenProps = {
   onSwitchFolder: () => void;
   left: React.ReactNode;
   right: React.ReactNode;
+  bottom?: React.ReactNode;
 };
 
 export function ChatScreen({
@@ -18,6 +19,7 @@ export function ChatScreen({
   onSwitchFolder,
   left,
   right,
+  bottom,
 }: ChatScreenProps) {
   const heading = displayName ?? slug;
   return (
@@ -49,6 +51,7 @@ export function ChatScreen({
         <aside className={cn("lg:col-span-2 space-y-6")}>{left}</aside>
         <section className={cn("lg:col-span-3 space-y-6")}>{right}</section>
       </div>
+      {bottom}
     </div>
   );
 }

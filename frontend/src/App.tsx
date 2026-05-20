@@ -6,11 +6,14 @@ import { ChatScreen } from "@/components/ChatScreen";
 import { Conversation } from "@/components/Conversation";
 import { CueBadge } from "@/components/CueBadge";
 import { FolderPicker } from "@/components/FolderPicker";
+import { GazeRegions } from "@/components/GazeRegions";
 import { Inspector } from "@/components/Inspector";
 import { PartnerInput } from "@/components/PartnerInput";
 import { ResetButton } from "@/components/ResetButton";
 import { WebcamTile } from "@/components/WebcamTile";
 import { useSessionStore } from "@/store/session";
+
+const GAZE_HIT_PREFIX = "gaze_hit:";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -23,6 +26,7 @@ function ChatRoute() {
   const displayName = useSessionStore((s) => s.displayName);
   const setFolder = useSessionStore((s) => s.setFolder);
   const resetSession = useSessionStore((s) => s.resetSession);
+  const cueLabel = useSessionStore((s) => s.latestCue.label);
 
   if (!folderSlug) {
     return (
@@ -34,6 +38,10 @@ function ChatRoute() {
       />
     );
   }
+
+  const gazeBucket = cueLabel.startsWith(GAZE_HIT_PREFIX)
+    ? cueLabel.slice(GAZE_HIT_PREFIX.length)
+    : null;
 
   return (
     <ChatScreen
@@ -56,6 +64,7 @@ function ChatRoute() {
           <Inspector />
         </>
       }
+      bottom={<GazeRegions activeBucket={gazeBucket} />}
     />
   );
 }
