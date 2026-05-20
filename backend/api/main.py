@@ -12,7 +12,7 @@ from __future__ import annotations
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend.api.routes import chat, folders, health, priors
+from backend.api.routes import chat, cues, folders, health, priors
 
 app = FastAPI(title="Multimodal AAC Chatbot API", version="0.1.0")
 
@@ -28,3 +28,4 @@ app.include_router(health.router, prefix="/api")
 app.include_router(folders.router, prefix="/api")
 app.include_router(chat.router, prefix="/api")
 app.include_router(priors.router, prefix="/api")
+app.include_router(cues.router, prefix="/ws")
